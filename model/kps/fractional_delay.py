@@ -47,9 +47,9 @@ class LagrangeDelayPairMixin:
             max(float(self.L_min), float(self.position_min) + 1), float(self.L_max))
 
     def continuous_position(self) -> torch.Tensor:
-        upper = self.continuous_L().detach().round() - 1
+        upper = float(int(self.position_upper(float(self.continuous_L().detach().round()))))
         position = self.position_parameter.clamp(float(self.position_min), float(self.position_max))
-        return torch.minimum(position, upper)
+        return torch.minimum(position, position.new_tensor(upper))
 
     def _loop_coefficients(self, L: torch.Tensor, size: int):
         K, a, numerator = self._loop_numerator()

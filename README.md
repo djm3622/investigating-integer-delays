@@ -31,7 +31,9 @@ history (branch `search-prototypes`).
 - `matlab/`: the target generator (`make_targets`) and the two string models.
 - `data/`: target loaders, and the test cases (files and noise) of the letter.
 - `scripts/`: the loss comparison, its scoring, and the figures.
-- `configs/loss_comparison.yaml`: every setting of the comparison.
+- `configs/loss_comparison.yaml`: every setting of the comparison. `model.half_string: true`
+  measures pluck positions from the nearer end of the string (2p <= L + 1), so a position and its
+  mirror L - p are not both searched; the letter's runs used `false`.
 
 ## Setup
 
@@ -68,7 +70,16 @@ python -m scripts.score_comparison
 python -m scripts.figures.notch
 python -m scripts.figures.slope_direction
 python -m scripts.figures.restart_curve
+python -m scripts.figures.effect_delays
 ```
+
+- `notch`: the log loss along integer errors in the loop delay `L` and the pluck position `p`,
+  against the closed forms (P(K) for `L`, pi^2/6 (1 - gcd(p, p0)^2 / (p p0)) for the comb's `p`),
+  and the width of the `L` notch across windows and signal lengths.
+- `slope_direction`: how often each loss's slope points to the true `L` and to the true `p`.
+- `restart_curve`: the share of starts with every source right, against the number of strings.
+- `effect_delays`: the same tests for the delay of a feedback echo, a Schroeder comb and a damped
+  comb (`model/effects.py`): the squared log plateau against Li2(g^2), and the slope by loss.
 
 ## Acknowledgement
 
