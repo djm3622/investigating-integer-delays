@@ -18,6 +18,7 @@ model:
   initial_a: 0.5
   gain_min: 0.5
   gain_max: 1.0
+  half_string: false        # true: pluck positions from the nearer end, 2p <= L + 1
 fit:
   n_fft: 8192
   search_syntheses: 50000   # per source, charged to the restarts
