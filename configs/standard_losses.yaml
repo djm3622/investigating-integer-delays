@@ -1,0 +1,39 @@
+# Standard losses: one target and one random start per fit, no restart and no polish.
+# A learning rate is [first, last] of a cosine schedule. "reduced" and "extended" are the two delay ranges.
+# Rates were chosen on separate targets and starts, one setting per group of models and range, the same for every loss.
+strings:
+  n_samples: 8192             # at 22,025 Hz
+  cases: data/standard_loss_strings.json   # L, p, K, a of 32 strings per excitation and range
+  starts: 4                   # per string
+  start_seed: 100
+  noise_seed: 777
+  initial_K: 0.9
+  initial_a: 0.5
+  gain_range: [0.5, 1.0]
+  ranges:
+    reduced: {L: [100, 200], p_max: 100, steps: 1500, delay_rate: [3.0, 0.1], gain_rate: [0.1, 0.01]}
+    extended: {L: [67, 269], p_max: 135, steps: 1500, delay_rate: [9.0, 0.3], gain_rate: [0.3, 0.03]}
+effects:
+  n_samples: 16384            # at 16 kHz
+  batch: 24                   # targets per batch, each with its own start
+  batches: {one: 2, mr: 2, ddsp: 1, smooth: 1}
+  inputs: [impulse, noise, sweep]
+  models:                     # range of the true gain
+    reflection: [0.3, 0.8]
+    echo: [0.3, 0.8]
+    schroeder: [0.7, 0.95]
+    damped: [0.7, 0.95]
+    pitch_predictor: [0.3, 0.8]
+  ranges:
+    reduced:
+      reflection: {D: [1000, 2000], steps: 1200, delay_rate: [6.0, 0.03], gain_rate: [0.15, 0.03]}
+      echo: {D: [1000, 2000], steps: 1200, delay_rate: [6.0, 0.03], gain_rate: [0.15, 0.03]}
+      schroeder: {D: [400, 800], steps: 600, delay_rate: [6.0, 0.03], gain_rate: [0.15, 0.03]}
+      damped: {D: [400, 800], steps: 600, delay_rate: [6.0, 0.03], gain_rate: [0.15, 0.03]}
+      pitch_predictor: {D: [80, 160], steps: 600, delay_rate: [6.0, 0.03], gain_rate: [0.15, 0.03]}
+    extended:
+      reflection: {D: [960, 4000], steps: 1200, delay_rate: [20.0, 0.1], gain_rate: [0.5, 0.1]}   # echo, 60-250 ms
+      echo: {D: [960, 4000], steps: 1200, delay_rate: [20.0, 0.1], gain_rate: [0.5, 0.1]}
+      schroeder: {D: [400, 1280], steps: 600, delay_rate: [20.0, 0.1], gain_rate: [0.5, 0.1]}     # reverb combs, 25-80 ms
+      damped: {D: [400, 1280], steps: 600, delay_rate: [20.0, 0.1], gain_rate: [0.5, 0.1]}
+      pitch_predictor: {D: [40, 286], steps: 600, delay_rate: [6.0, 0.03], gain_rate: [0.15, 0.03]} # speech codec lags
