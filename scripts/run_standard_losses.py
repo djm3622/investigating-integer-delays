@@ -146,11 +146,13 @@ def fit_effect(job: dict, config: dict) -> dict:
     chunks = [slice(i, i + EFFECTS_PER_CHUNK) for i in range(0, count, EFFECTS_PER_CHUNK)]
     losses = [StandardLoss(job["loss"], target[chunk].to(dtype), **job["windows"]) for chunk in chunks]
 
+    def output(chunk: slice) -> torch.Tensor:
+        return effect(D[chunk], 0.99 * torch.sigmoid(g_raw[chunk]), 0.9 * torch.sigmoid(d_raw[chunk]))
+
     def evaluate() -> torch.Tensor:
         values = []
         for chunk, loss in zip(chunks, losses):
-            output = effect(D[chunk], 0.99 * torch.sigmoid(g_raw[chunk]), 0.9 * torch.sigmoid(d_raw[chunk]))
-            value = loss(output.to(dtype))
+            value = loss(output(chunk).to(dtype))
             value.sum().backward()
             values.append(value.detach().to(DTYPE))
         return torch.cat(values)
@@ -158,10 +160,11 @@ def fit_effect(job: dict, config: dict) -> dict:
     gains = [g_raw, d_raw] if effect.damped else [g_raw]
     trace = descend(evaluate, [D], gains, settings, settings["steps"], lambda: D.clamp_(low, high))
     with torch.no_grad():
+        final = torch.cat([loss(output(c).to(dtype)) for c, loss in zip(chunks, losses)])
         at_truth = torch.cat([loss(effect(D_true[c], g_true[c], d_true[c]).to(dtype)) for c, loss in zip(chunks, losses)])
     exact = D.detach().round() == D_true
     return {"starts": 1, "exact": exact.tolist(), "delay_exact": exact.tolist(), "D": D.tolist(),
-            "gain": (0.99 * torch.sigmoid(g_raw)).tolist(), "final_loss": trace["loss"][-1],
+            "gain": (0.99 * torch.sigmoid(g_raw)).tolist(), "final_loss": final.tolist(),
             "loss_at_truth": at_truth.tolist(), "true_delay": D_true.tolist(), "true_gain": g_true.tolist(),
             "start": [start.tolist()], "trace": trace}
 
