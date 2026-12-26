@@ -18,8 +18,7 @@ def exact_by_target(folder: Path, loss: str) -> np.ndarray:
     runs = [json.loads(path.read_text()) for path in sorted(folder.glob(f"{loss}_*.json"))]
     if not runs:
         return np.empty((0, 1))
-    starts = 4 if runs[0]["input"] is None else 1
-    return np.concatenate([np.array(run["exact"], float).reshape(-1, starts) for run in runs])
+    return np.concatenate([np.array(run["exact"], float).reshape(-1, run["starts"]) for run in runs])
 
 
 def interval(groups: list[np.ndarray], draws: int = 5000) -> tuple[float, float, float]:

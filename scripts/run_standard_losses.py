@@ -111,7 +111,7 @@ def fit_strings(job: dict, config: dict) -> dict:
     joined = {"step": parts[0]["trace"]["step"],
               "loss": [sum(rows, []) for rows in zip(*(part["trace"]["loss"] for part in parts))],
               "delays": [[sum(d, []) for d in zip(*rows)] for rows in zip(*(part["trace"]["delays"] for part in parts))]}
-    return {"exact": ((L == L_true) & same_p).tolist(), "delay_exact": (L == L_true).tolist(), **found,
+    return {"starts": starts, "exact": ((L == L_true) & same_p).tolist(), "delay_exact": (L == L_true).tolist(), **found,
             "true_delay": L_true.tolist(), "true_p": p_true.tolist(),
             "start": [L_start.tolist(), p_start.tolist()], "trace": joined}
 
@@ -154,7 +154,7 @@ def fit_effect(job: dict, config: dict) -> dict:
     with torch.no_grad():
         at_truth = torch.cat([loss(effect(D_true[c], g_true[c], d_true[c]).to(dtype)) for c, loss in zip(chunks, losses)])
     exact = D.detach().round() == D_true
-    return {"exact": exact.tolist(), "delay_exact": exact.tolist(), "D": D.tolist(),
+    return {"starts": 1, "exact": exact.tolist(), "delay_exact": exact.tolist(), "D": D.tolist(),
             "gain": (0.99 * torch.sigmoid(g_raw)).tolist(), "final_loss": trace["loss"][-1],
             "loss_at_truth": at_truth.tolist(), "true_delay": D_true.tolist(), "true_gain": g_true.tolist(),
             "start": [start.tolist()], "trace": trace}
@@ -164,8 +164,10 @@ def make_jobs(config: dict, args: argparse.Namespace) -> list[dict]:
     jobs, snr_db = [], args.snr_db
     windows = {"centred": args.centred, "sizes": args.sizes}
     noise = "clean" if snr_db is None else f"snr{snr_db:g}"
-    if args.centred or args.sizes:
-        noise += "_windows"
+    if args.centred:
+        noise += "_centred"
+    if args.sizes:
+        noise += "_sizes" + "-".join(str(size) for size in sorted(set(args.sizes)))
     for range_name in args.ranges:
         for model in args.models:
             effects = config["effects"]
