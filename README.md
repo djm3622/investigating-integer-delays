@@ -28,12 +28,20 @@ history (branch `search-prototypes`).
   polish, and refinement of `K` and `a`.
 - `fitting/gradient_descent.py`: gradient descent with restarts,
   `fit_gradient_descent`, which runs the stages and keeps the history of a fit.
+- `model/batched.py`: fast batched versions of the strings and of the delay
+  effects with a known input (single reflection, echo, Schroeder comb, damped
+  comb, pitch predictor), used by the comparison of standard losses.
+- `fitting/standard_losses.py`: twelve losses: a single spectrum, the default
+  multi-resolution loss of auraloss, the DDSP loss and the smooth loss, each as
+  published, with linear magnitudes, and with linear magnitudes and the tilt.
 - `matlab/`: the target generator (`make_targets`) and the two string models.
 - `data/`: target loaders, and the test cases (files and noise) of the letter.
 - `scripts/`: the loss comparison, its scoring, and the figures.
 - `configs/loss_comparison.yaml`: every setting of the comparison. `model.half_string: true`
   measures pluck positions from the nearer end of the string (2p <= L + 1), so a position and its
   mirror L - p are not both searched; the letter's runs used `false`.
+- `configs/standard_losses.yaml`: every setting of the comparison of standard
+  losses, for the reduced and the extended delay ranges.
 
 ## Setup
 
@@ -80,6 +88,25 @@ python -m scripts.figures.effect_delays
 - `restart_curve`: the share of starts with every source right, against the number of strings.
 - `effect_delays`: the same tests for the delay of a feedback echo, a Schroeder comb and a damped
   comb (`model/effects.py`): the squared log plateau against Li2(g^2), and the slope by loss.
+
+### Standard losses
+
+One target and one random start per fit, with no restart and no polish. This
+comparison synthesizes its own targets, so it does not need MATLAB.
+
+```bash
+python -m scripts.run_standard_losses --workers 4
+python -m scripts.run_standard_losses --models comb triangle --snr-db 40   # noisy targets
+python -m scripts.run_standard_losses --models reflection echo schroeder damped \
+    --losses mr-lin --inputs scrambled_sweep flat_sweep --ranges reduced    # what the sweep needs
+python -m scripts.score_standard_losses
+python -m scripts.figures.loss_curves --runs output/standard_losses/reduced_clean
+```
+
+Each batch of fits writes one JSON under
+`output/standard_losses/<range>_<noise>/<model>[_<input>]/`, with the loss and
+the delays every ten steps. The descent on the effects is sensitive to rounding,
+so single fits can end elsewhere on another machine; compare the rates.
 
 ## Acknowledgement
 
