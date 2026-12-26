@@ -1,7 +1,7 @@
 """Double-precision signals, losses and closed form shared by the notch and slope figures."""
 
 import re
-from math import comb
+from math import comb, gcd
 
 import numpy as np
 from scipy.signal import lfilter
@@ -91,3 +91,8 @@ def plateau(K: float, terms: int = 400) -> float:
 
 def dilogarithm(x: float, terms: int = 400) -> float:
     return sum(x ** m / m ** 2 for m in range(1, terms))
+
+
+def pluck_plateau(p: int, p0: int) -> float:
+    """Squared log loss of the comb pluck 1 - z^-p against 1 - z^-p0: pi^2/6 (1 - gcd(p, p0)^2 / (p p0))."""
+    return np.pi ** 2 / 6 * (1 - gcd(p, p0) ** 2 / (p * p0))

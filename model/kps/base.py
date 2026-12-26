@@ -11,12 +11,14 @@ class KarplusStrong(nn.Module):
     """K in (gain_min, gain_max) and a in (0, 1) are sigmoids of learned scalars; (L, p) is an integer pair.
 
     The loop filter is (a/2 + (a + 1)/2 z^-1 + 1/2 z^-2) / (1 + a z^-1): a two-tap average and an all-pass.
-    Valid pairs satisfy p < L. Subclasses supply the excitation that drives the loop.
+    Valid pairs satisfy p < L. With half_string, pluck positions are measured from the nearer end
+    of the string, 2p <= L + 1, so p and its mirror L - p are not both on the grid. Subclasses supply
+    the excitation that drives the loop.
     """
 
     def __init__(self, L_min: int, L_max: int, position_min: int, position_max: int,
                  gain_min: float = 0.0, gain_max: float = 1.0,
-                 initial_K: float = 0.9, initial_a: float = 0.5) -> None:
+                 initial_K: float = 0.9, initial_a: float = 0.5, half_string: bool = False) -> None:
         super().__init__()
         if L_min < 2 or L_max < L_min:
             raise ValueError("Invalid L bounds.")
@@ -27,6 +29,7 @@ class KarplusStrong(nn.Module):
         self.L_min, self.L_max = L_min, L_max
         self.position_min, self.position_max = position_min, position_max
         self.gain_min, self.gain_max = float(gain_min), float(gain_max)
+        self.half_string = half_string
         self.delay_gain = nn.Parameter(torch.logit(torch.tensor(
             (initial_K - gain_min) / (gain_max - gain_min), dtype=torch.get_default_dtype())))
         self.a = nn.Parameter(torch.logit(torch.tensor(initial_a, dtype=torch.get_default_dtype())))
@@ -61,9 +64,13 @@ class KarplusStrong(nn.Module):
         self.delay_gain.clamp_(max=math.log(unit / (1 - unit)))
         self.a.clamp_(max=math.log(a_max / (1 - a_max)))
 
+    def position_upper(self, L: float) -> float:
+        """Largest pluck position for loop delay L: below L, and at most (L + 1) / 2 with half_string."""
+        return min(float(self.position_max), L - 1, (L + 1) / 2 if self.half_string else L - 1)
+
     def is_valid(self, pair: tuple[int, int]) -> bool:
         L, p = pair
-        return self.L_min <= L <= self.L_max and self.position_min <= p <= self.position_max and p < L
+        return self.L_min <= L <= self.L_max and self.position_min <= p <= self.position_upper(L)
 
     def excitation(self, n_samples: int, L: int, p: int, K: torch.Tensor) -> torch.Tensor:
         """Input of the loop for the pair (L, p)."""

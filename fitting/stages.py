@@ -38,15 +38,23 @@ def _cosine(start: float, end: float, step: int, steps: int) -> float:
     return end + 0.5 * (start - end) * (1 + math.cos(math.pi * step / max(steps - 1, 1)))
 
 
+def _position_high(settings: dict, L: float) -> float:
+    """Upper bound of the relaxed pluck position at loop delay L."""
+    high = min(L - MARGIN, settings["position_max"])
+    return min(high, (L + 1) / 2) if settings.get("half_string") else high
+
+
 def _draw_pair(settings: dict) -> tuple[float, float]:
     L = settings["L_min"] + (settings["L_max"] - settings["L_min"]) * float(torch.rand(()))
-    high = min(L - MARGIN, settings["position_max"])
+    high = _position_high(settings, L)
     return L, MARGIN + (high - MARGIN) * float(torch.rand(()))
 
 
 def _rounded_pair(model) -> Pair:
     L = int(round(float(model.delay_len_parameter)))
     p = min(max(int(round(float(model.position_parameter))), MARGIN), L - MARGIN)
+    if model.half_string:
+        p = min(p, (L + 1) // 2)
     if not model.is_valid((L, p)):
         raise ValueError(f"Rounded pair {(L, p)} is outside the integer grid.")
     return L, p
@@ -55,8 +63,7 @@ def _rounded_pair(model) -> Pair:
 @torch.no_grad()
 def _clamp_to_grid(model, settings: dict) -> None:
     model.delay_len_parameter.clamp_(settings["L_min"], settings["L_max"])
-    model.position_parameter.clamp_(MARGIN, min(float(model.delay_len_parameter) - MARGIN,
-                                                settings["position_max"]))
+    model.position_parameter.clamp_(MARGIN, _position_high(settings, float(model.delay_len_parameter)))
     model.clamp_gains(K_MAX, A_MAX)
 
 
