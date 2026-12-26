@@ -12,6 +12,7 @@ import yaml
 
 from data.cases import ROOT
 from data.excitations import make_excitation
+from fitting.stages import A_MAX, K_MAX
 from fitting.standard_losses import STANDARD_LOSSES, StandardLoss
 from model.batched import DTYPE, BatchedString, DelayEffect
 
@@ -36,6 +37,10 @@ def add_noise(x: torch.Tensor, snr_db: float | None, seed: int) -> torch.Tensor:
     noise = torch.randn(x.shape, generator=torch.Generator().manual_seed(seed), dtype=x.dtype)
     ratio = x.square().mean(1, keepdim=True) / noise.square().mean(1, keepdim=True)
     return x + noise * ratio.sqrt() * 10 ** (-snr_db / 20)
+
+
+def logit(x: float) -> float:
+    return log(x / (1 - x))
 
 
 def descend(evaluate, delays: list[torch.Tensor], gains: list[torch.Tensor], settings: dict, last: int, project):
@@ -78,13 +83,12 @@ def fit_strings(job: dict, config: dict) -> dict:
     for first in range(0, truth.shape[1], STRINGS_PER_CHUNK):
         chunk = slice(first * starts, (first + STRINGS_PER_CHUNK) * starts)
         L, p = L_start[chunk].clone().requires_grad_(), p_start[chunk].clone().requires_grad_()
-        K_raw = torch.full_like(L, log(unit / (1 - unit)), requires_grad=True)
-        a_raw = torch.full_like(L, log(config["initial_a"] / (1 - config["initial_a"])), requires_grad=True)
+        K_raw = torch.full_like(L, logit(unit), requires_grad=True)
+        a_raw = torch.full_like(L, logit(config["initial_a"]), requires_grad=True)
         loss = StandardLoss(job["loss"], target[first:first + STRINGS_PER_CHUNK].to(dtype), starts, **job["windows"])
 
         def gains() -> tuple[torch.Tensor, torch.Tensor]:
-            return ((K_low + (K_high - K_low) * torch.sigmoid(K_raw)).clamp(max=0.9995),
-                    torch.sigmoid(a_raw).clamp(max=0.99))
+            return K_low + (K_high - K_low) * torch.sigmoid(K_raw), torch.sigmoid(a_raw)
 
         def evaluate() -> torch.Tensor:
             losses = loss(synthesize(L, p, *gains()).to(dtype)).to(DTYPE)
@@ -94,6 +98,8 @@ def fit_strings(job: dict, config: dict) -> dict:
         def project() -> None:
             L.clamp_(low, high)
             p.copy_(torch.minimum(p.clamp(min=3), L.round() - 3).clamp(max=p_max))
+            K_raw.clamp_(max=logit((K_MAX - K_low) / (K_high - K_low)))    # the raw values, so no gradient is lost
+            a_raw.clamp_(max=logit(A_MAX))
 
         trace = descend(evaluate, [L, p], [K_raw, a_raw], settings, settings["steps"] - 1, project)
         with torch.no_grad():
@@ -164,6 +170,8 @@ def make_jobs(config: dict, args: argparse.Namespace) -> list[dict]:
     jobs, snr_db = [], args.snr_db
     windows = {"centred": args.centred, "sizes": args.sizes}
     noise = "clean" if snr_db is None else f"snr{snr_db:g}"
+    if (args.centred or args.sizes) and any(not loss.startswith("ddsp") for loss in args.losses):
+        raise SystemExit("--centred and --sizes check the DDSP windows only: add --losses ddsp-tilt")
     if args.centred:
         noise += "_centred"
     if args.sizes:

@@ -78,6 +78,8 @@ class StandardLoss:
         self.centred = centred
         self.resolutions = [r for r in RESOLUTIONS.get(self.family, [(targets.shape[1], 0, 0)])
                             if sizes is None or r[0] in sizes]
+        if not self.resolutions:
+            raise ValueError(f"{name} has none of the FFT sizes {sizes}")
         self.windows = [self._window(size).to(targets.dtype) for _, _, size in self.resolutions]
         self.weights = []
         for n_fft, _, _ in self.resolutions:
