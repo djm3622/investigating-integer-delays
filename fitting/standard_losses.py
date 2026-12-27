@@ -70,11 +70,17 @@ class StandardLoss:
     """loss(x) gives one value per row of x; every row of `targets` is repeated `repeats` times."""
 
     def __init__(self, name: str, targets: torch.Tensor, repeats: int = 1, centred: bool = False,
-                 sizes: list[int] | None = None) -> None:
-        """`centred` frames and a subset of FFT `sizes` serve the check of the DDSP windows only."""
+                 sizes: list[int] | None = None, offset: float = EPS) -> None:
+        """`centred` frames and a subset of FFT `sizes` serve the check of the DDSP windows only.
+
+        `offset` is added to the magnitudes inside the log of one-std; the other losses keep their published offsets.
+        """
         if name not in STANDARD_LOSSES:
             raise ValueError(f"Unknown loss: {name}")
+        if offset != EPS and name != "one-std":
+            raise ValueError(f"The offset applies to one-std only, not to {name}")
         self.family, self.form = name.split("-")
+        self.offset = offset
         self.centred = centred
         self.resolutions = [r for r in RESOLUTIONS.get(self.family, [(targets.shape[1], 0, 0)])
                             if sizes is None or r[0] in sizes]
@@ -124,7 +130,7 @@ class StandardLoss:
                 return difference.abs().sum(axes) / scale.sum(axes)
             return difference.abs().mean(axes)
         if self.family == "one":
-            return 10 * (torch.log10(magnitude + EPS) - torch.log10(target + EPS)).abs().mean(axes)
+            return 10 * (torch.log10(magnitude + self.offset) - torch.log10(target + self.offset)).abs().mean(axes)
         if self.family == "mr":
             convergence = ((magnitude - target).square().sum(axes).clamp_min(1e-24).sqrt()
                            / target.square().sum(axes).sqrt())

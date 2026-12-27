@@ -86,6 +86,7 @@ python -m scripts.figures.effect_delays
   and the width of the `L` notch across windows and signal lengths.
 - `slope_direction`: how often each loss's slope points to the true `L` and to the true `p`.
 - `restart_curve`: the share of starts with every source right, against the number of strings.
+- `log_offset`: the ablation of the offset inside the log (below).
 - `effect_delays`: the same tests for the delay of a feedback echo, a Schroeder comb and a damped
   comb (`model/effects.py`): the squared log plateau against Li2(g^2), and the slope by loss.
 
@@ -105,8 +106,20 @@ python -m scripts.figures.loss_curves --runs output/standard_losses/reduced_clea
 
 Each batch of fits writes one JSON under
 `output/standard_losses/<range>_<noise>/<model>[_<input>]/`, with the loss and
-the delays every ten steps. The descent on the effects is sensitive to rounding,
-so single fits can end elsewhere on another machine; compare the rates.
+the delays every ten steps. The descent is sensitive to rounding, on the
+effects and with a log loss, so single fits can end elsewhere on another machine or
+PyTorch version; compare the rates.
+
+The log-offset ablation replaces the log of the single spectrum by `log(offset + magnitude)`, with
+everything else unchanged. An offset of 1 gives `log(1 + magnitude)`; a large one approaches the linear loss.
+The figure also needs the `one-std` and `one-lin` string runs from above.
+
+```bash
+for offset in 0.001 0.01 0.1 1 10 100; do
+    python -m scripts.run_standard_losses --models comb triangle --losses one-std --offset $offset --workers 4
+done
+python -m scripts.figures.log_offset
+```
 
 ## Acknowledgement
 
