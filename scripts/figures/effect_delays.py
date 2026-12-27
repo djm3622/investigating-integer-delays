@@ -1,4 +1,4 @@
-"""Figure 4: the log-loss result for delays outside strings: feedback echo, Schroeder comb, damped comb.
+"""The log-loss result for delays outside strings: feedback echo, Schroeder comb, damped comb.
 
 Each system is H = E / (1 - g G e^{-j omega D}), with an excitation E that does not depend on D. For G = 1
 the squared log loss is Li2(g^2) for every D != D0. The slope test is that of slope_direction.py, on D.
@@ -14,12 +14,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.signal import lfilter
 
+from data.excitations import SAMPLE_RATE
 from scripts.figures.output import save_figure, write_csv
 from scripts.figures.signals import dilogarithm, loop_response, magnitude, make_loss, slopes_toward_truth
 
 N = 16384
 FINE = 16 * N
-RATE = 16000
 GAINS = (0.5, 0.7, 0.9, 0.95, 0.98)
 LOSSES = ("log", "log_squared", "lin", "tilt", "whitened")
 CASES = 8            # true delays per system and gain
@@ -43,7 +43,7 @@ def burst(kind: str, rng: np.random.Generator) -> np.ndarray:
         return lfilter([1.0], [1.0, -0.995], lfilter([1.0], [1.0, -0.995], rng.standard_normal(512)))
     x = rng.standard_normal(2048)
     for formant in (700, 1220, 2600):  # resonances of 100 Hz bandwidth at fs = 16 kHz
-        r, theta = np.exp(-np.pi * 100 / RATE), 2 * np.pi * formant / RATE
+        r, theta = np.exp(-np.pi * 100 / SAMPLE_RATE), 2 * np.pi * formant / SAMPLE_RATE
         x = lfilter([1 - r], [1, -2 * r * np.cos(theta), r * r], x)
     return lfilter([1.0], [1.0, -0.9], x) * np.hanning(2048)
 

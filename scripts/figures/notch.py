@@ -1,4 +1,4 @@
-"""Figure 1: the log loss along integer delay errors, against the closed form, and its notch width.
+"""The log loss along integer delay errors, against the closed form, and its notch width.
 
 (a) Loop delay L, comb: squared log loss over P(K), with the closed-form value at +/-1.
 (b) Pluck position p, comb: squared log loss over pi^2/6 (1 - gcd(p, p0)^2 / (p p0)), the closed form of

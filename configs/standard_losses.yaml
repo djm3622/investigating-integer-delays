@@ -16,7 +16,6 @@ effects:
   n_samples: 16384            # at 16 kHz
   batch: 24                   # targets per batch, each with its own start
   batches: {one: 2, mr: 2, ddsp: 1, smooth: 1}
-  inputs: [impulse, noise, sweep]
   models:                     # range of the true gain
     reflection: [0.3, 0.8]
     echo: [0.3, 0.8]

@@ -8,7 +8,7 @@ import torch
 from scipy.signal import lfilter
 
 from data import load_strings
-from fitting.losses import EPS, TILT_CUTOFF
+from fitting.losses import EPS, tilt_weight
 from model import DTYPE
 from model.strings import triangle_pluck
 
@@ -82,7 +82,7 @@ def make_loss(name: str, Y: np.ndarray) -> Callable[[np.ndarray], float]:
         return lambda M: np.mean((np.log(M + EPS) - np.log(Y + EPS)) ** 2)
     if name == "log":
         return lambda M: np.mean(np.abs(10 * np.log10(M + EPS) - 10 * np.log10(Y + EPS)))
-    tilt = 1 / (frequencies(2 * len(Y) - 2) ** 2 + TILT_CUTOFF ** 2)
+    tilt = tilt_weight(frequencies(2 * len(Y) - 2))
     weight = {"lin": 1.0, "tilt": tilt, "whitened": 1 / tilt}[name]
     weighted = Y * weight
     return lambda M: np.mean(np.abs(M * weight - weighted)) / weighted.mean()

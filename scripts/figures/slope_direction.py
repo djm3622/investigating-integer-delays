@@ -1,4 +1,4 @@
-"""Figure 2: how often the loss slope points toward the true delay, by loss, excitation and delay.
+"""How often the loss slope points toward the true delay, by loss, excitation and delay.
 
 Each case moves one delay, the loop delay L or the pluck position p, with the other parameters at truth.
 """
