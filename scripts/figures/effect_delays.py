@@ -17,8 +17,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.signal import lfilter
 
-from model.effects import FeedbackDelay
-from scripts.figures.signals import dilogarithm, make_loss
+from scripts.figures.signals import dilogarithm, loop_response, magnitude, make_loss
 
 N = 16384
 FINE = 16 * N
@@ -28,12 +27,12 @@ LOSSES = ("log", "log_squared", "lin", "tilt", "whitened")
 CASES = 8            # true delays per system and gain
 DRAWS = 50           # delays per case and regime
 STEP = 1e-3
-SYSTEMS = {          # name: (effect, excitation)
-    "echo, white": ("echo", "white"),
-    "echo, speech-like": ("echo", "speech"),
-    "echo, omega^-2": ("echo", "red"),
-    "Schroeder comb": ("schroeder_comb", "impulse"),
-    "damped comb": ("damped_comb", "impulse"),
+SYSTEMS = {          # name: (damping of the loop, excitation)
+    "echo, white": (0.0, "white"),
+    "echo, speech-like": (0.0, "speech"),
+    "echo, omega^-2": (0.0, "red"),
+    "Schroeder comb": (0.0, "impulse"),
+    "damped comb": (0.3, "impulse"),
 }
 
 
@@ -52,31 +51,33 @@ def burst(kind: str, rng: np.random.Generator) -> np.ndarray:
     return lfilter([1.0], [1.0, -0.9], x) * np.hanning(2048)
 
 
-def spectra(effect: FeedbackDelay, E_fine: np.ndarray, E: np.ndarray, D: float) -> tuple[np.ndarray, np.ndarray]:
+def spectra(E_fine: np.ndarray, E: np.ndarray, D: float, g: float, damping: float) -> tuple[np.ndarray, np.ndarray]:
     """|X| of the infinite response on the N-point bins, and of the N-sample truncated signal."""
-    H_fine = effect.response(FINE // 2 + 1, D).numpy()
-    finite = np.abs(np.fft.rfft(np.fft.irfft(E_fine * H_fine, FINE)[:N]))
-    return np.abs(E * effect.response(N // 2 + 1, D).numpy()), finite
+    signal = np.fft.irfft(E_fine * loop_response(D, g, damping, FINE), FINE)[:N]
+    return np.abs(E * loop_response(D, g, damping, N)), magnitude(signal)
 
 
 def run(job: tuple[str, float, int]) -> dict:
     system, g, index = job
-    effect_kind, excitation = SYSTEMS[system]
+    damping, excitation = SYSTEMS[system]
     rng = np.random.default_rng([list(SYSTEMS).index(system), GAINS.index(g), index])
-    effect = FeedbackDelay(effect_kind, g, damping=0.3 if effect_kind == "damped_comb" else 0.0)
     e = burst(excitation, rng)
     E_fine, E = np.fft.rfft(e, FINE), np.fft.rfft(e, N)
     D0 = float(rng.uniform(150, 500))
-    infinite, finite = spectra(effect, E_fine, E, D0)
+
+    def both(D):
+        return spectra(E_fine, E, D, g, damping)
+
+    infinite, finite = both(D0)
     row = {"system": system, "g": g, "case": index, "D0": D0}
     for version, target in (("infinite", infinite), ("finite", finite)):
         loss = make_loss("log_squared", target)
-        far = [loss(spectra(effect, E_fine, E, D)[version == "finite"]) for D in D0 + np.array([7, -9, 13])]
+        far = [loss(both(D)[version == "finite"]) for D in D0 + np.array([7, -9, 13])]
         row[f"{version}_plateau_over_Li2"] = float(np.median(far) / dilogarithm(g * g))
     losses = [make_loss(name, finite) for name in LOSSES]
 
     def toward(D):
-        up, down = spectra(effect, E_fine, E, D + STEP)[1], spectra(effect, E_fine, E, D - STEP)[1]
+        up, down = both(D + STEP)[1], both(D - STEP)[1]
         return [(f(up) - f(down)) * (D - D0) > 0 for f in losses]
 
     for regime, (low, high) in (("coarse", (100.0, 600.0)), ("fine", (0.9 * D0, 1.1 * D0))):

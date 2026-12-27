@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from scripts.figures.signals import (dilogarithm, infinite_magnitude, magnitude, make_loss, plateau,
-                                     pluck_plateau, single_source_cases, synth)
+                                     pluck_plateau, reduced_strings, synth)
 
 ERRORS = np.round(np.arange(-8, 8.0001, 0.05), 2)
 WINDOWS = {"rectangular": np.ones, "Hann": lambda n: 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(n) / n),
@@ -107,7 +107,7 @@ def main() -> None:
     parser.add_argument("--comb-instances", type=int, nargs="+", default=[1, 29],
                         help="Single-source comb cases to draw: one well damped, one lightly damped")
     args = parser.parse_args()
-    cases = single_source_cases()
+    cases = reduced_strings()
     figure, axes = plt.subplots(1, 3, figsize=(10.8, 2.9))
     loop_delay_panel(axes[0], cases, args.comb_instances)
     pluck_panel(axes[1], cases, args.comb_instances)

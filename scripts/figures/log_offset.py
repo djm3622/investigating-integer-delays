@@ -7,7 +7,6 @@ run_standard_losses.py; the slope is computed here, with the other parameters at
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import csv
-import json
 from pathlib import Path
 
 import matplotlib
@@ -17,7 +16,7 @@ import numpy as np
 import torch
 import yaml
 
-from data.cases import ROOT
+from data import ROOT, load_strings
 from fitting.losses import EPS
 from fitting.standard_losses import StandardLoss
 from model.batched import DTYPE, BatchedString
@@ -53,7 +52,7 @@ def slope_directions(job: tuple[str, str]) -> np.ndarray:
     synthesize = BatchedString(kind, config["n_samples"], high)
     generator = torch.Generator().manual_seed(1)
     shares = []
-    for case in json.loads((ROOT / config["cases"]).read_text())[range_name][kind]:
+    for case in load_strings(range_name, kind):
         truth = torch.tensor(case, dtype=DTYPE)[:, None]
         L_true, p, K, a = truth
         L = low + (high - low) * torch.rand(DRAWS, generator=generator, dtype=DTYPE)

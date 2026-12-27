@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from data.cases import ROOT
+from data import ROOT
 from fitting.standard_losses import STANDARD_LOSSES
 
 FOUR_EFFECTS = ("reflection", "echo", "schroeder", "damped")

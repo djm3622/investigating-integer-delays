@@ -9,7 +9,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from data.cases import ROOT
+from data import ROOT
 from fitting.standard_losses import FAMILIES, FORMS
 
 COLOURS = {"std": "#2a78d6", "lin": "#eb6834", "tilt": "#1baf7a"}

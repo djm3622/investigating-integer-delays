@@ -3,8 +3,7 @@
 # Rates were chosen on separate targets and starts, one setting per group of models and range, the same for every loss.
 strings:
   n_samples: 8192             # at 22,025 Hz
-  cases: data/standard_loss_strings.json   # L, p, K, a of 32 strings per excitation and range
-  starts: 4                   # per string
+  starts: 4                   # per string of data/standard_loss_strings.json
   start_seed: 100
   noise_seed: 777
   initial_K: 0.9

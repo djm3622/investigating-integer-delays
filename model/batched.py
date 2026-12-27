@@ -1,8 +1,8 @@
 """Batches of single strings and of single delay effects, synthesized in the frequency domain.
 
 Both evaluate the transfer function on a circle slightly off the unit circle, so that the periodic wrap-around of the
-inverse FFT is negligible, and then undo the damping. Delays are continuous: fifth-order Lagrange for the strings, as
-in `model.kps.fractional_delay`, and an ideal delay for the effects.
+inverse FFT is negligible, and then undo the damping. Delays are continuous: fifth-order Lagrange for the strings,
+and an ideal delay for the effects.
 """
 
 from math import log, pi

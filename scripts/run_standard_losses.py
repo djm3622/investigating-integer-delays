@@ -10,14 +10,14 @@ import time
 import torch
 import yaml
 
-from data.cases import ROOT
+from data import ROOT, load_strings
 from data.excitations import make_excitation
-from fitting.stages import A_MAX, K_MAX
 from fitting.standard_losses import STANDARD_LOSSES, StandardLoss
 from model.batched import DTYPE, BatchedString, DelayEffect
 
 STRINGS = ("comb", "triangle")
 TRACE_EVERY = 10     # steps between recorded losses and delays
+K_MAX, A_MAX = 0.9995, 0.99
 STRINGS_PER_CHUNK = 8
 EFFECTS_PER_CHUNK = 4
 
@@ -68,7 +68,7 @@ def fit_strings(job: dict, config: dict) -> dict:
     """Every string of one excitation from `starts` random starts; L, p, K and a are learned."""
     config, kind = config["strings"], job["model"]
     settings, starts = config["ranges"][job["range"]], config["starts"]
-    truth = torch.tensor(json.loads((ROOT / config["cases"]).read_text())[job["range"]][kind], dtype=DTYPE).T
+    truth = torch.tensor(load_strings(job["range"], kind), dtype=DTYPE).T
     (low, high), p_max = settings["L"], settings["p_max"]
     synthesize = BatchedString(kind, config["n_samples"], high)
     target = add_noise(synthesize(*truth), job["snr_db"], config["noise_seed"])

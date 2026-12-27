@@ -1,29 +1,20 @@
 """Double-precision signals, losses and closed form shared by the notch and slope figures."""
 
-import re
 from math import comb, gcd
 
 import numpy as np
 from scipy.signal import lfilter
-import yaml
 
-from data.cases import ROOT, make_cases
+from data import load_strings
 from fitting.losses import EPS, TILT_CUTOFF
 
 N = 8192
 
 
-def single_source_cases() -> list[dict]:
-    """All 32 single-source cases per excitation, with their parameters from the file names."""
-    config = yaml.safe_load((ROOT / "configs/loss_comparison.yaml").read_text())
-    config |= {"source_counts": [1], "instances": config["instances_drawn"]}
-    cases = []
-    for case in make_cases(config):
-        K, a, L, p = re.search(r"gain_([\d.]+)_a_([\d.]+)_L_(\d+)_pos_[\d.]+_[dA]_(\d+)",
-                               case["paths"][0].stem).groups()
-        cases.append({"kind": case["filter"], "instance": case["instance"],
-                      "K": float(K), "a": float(a), "L": int(L), "p": int(p)})
-    return cases
+def reduced_strings() -> list[dict]:
+    """The 32 test strings per excitation, on the reduced range of delays."""
+    return [{"kind": kind, "instance": instance, "K": K, "a": a, "L": L, "p": p}
+            for kind in ("comb", "triangle") for instance, (L, p, K, a) in enumerate(load_strings("reduced", kind))]
 
 
 def lagrange(delay: float, order: int = 5) -> np.ndarray:
@@ -63,6 +54,13 @@ def infinite_magnitude(kind: str, L: float, p: float, K: float, a: float, n: int
     denominator = 1 + a * z - K * numerator * np.exp(-1j * w * L)
     E = 1 - np.exp(-1j * w * p) if kind == "comb" else np.fft.rfft(excitation(kind, L, p, n))
     return np.abs(-K * E * numerator / denominator)
+
+
+def loop_response(D: float, g: float, damping: float, n: int = N) -> np.ndarray:
+    """1 / (1 - g (1 - d) z^-D / (1 - d z^-1)) on the n-point rFFT bins; an echo or a Schroeder comb without damping."""
+    w = 2 * np.pi * np.arange(n // 2 + 1) / n
+    lowpass = (1 - damping) / (1 - damping * np.exp(-1j * w)) if damping else 1.0
+    return 1 / (1 - g * lowpass * np.exp(-1j * w * D))
 
 
 def magnitude(x: np.ndarray) -> np.ndarray:

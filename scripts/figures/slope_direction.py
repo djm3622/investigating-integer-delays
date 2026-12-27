@@ -13,7 +13,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from scripts.figures.signals import magnitude, make_loss, single_source_cases, synth
+from scripts.figures.signals import magnitude, make_loss, reduced_strings, synth
 
 LOSSES = ("log", "lin", "tilt", "whitened")
 DELAYS = ("L", "p")
@@ -63,7 +63,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     with ProcessPoolExecutor(args.workers) as pool:
-        rows = [row for result in pool.map(directions, single_source_cases()) for row in result]
+        rows = [row for result in pool.map(directions, reduced_strings()) for row in result]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.with_suffix(".csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
