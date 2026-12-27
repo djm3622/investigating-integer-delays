@@ -1,14 +1,19 @@
-"""Double-precision signals, losses and closed form shared by the notch and slope figures."""
+"""Double-precision signals, losses and closed form shared by the notch, slope and effect figures."""
 
+from collections.abc import Callable
 from math import comb, gcd
 
 import numpy as np
+import torch
 from scipy.signal import lfilter
 
 from data import load_strings
 from fitting.losses import EPS, TILT_CUTOFF
+from model import DTYPE
+from model.strings import triangle_pluck
 
 N = 8192
+STEP = 1e-3  # of the finite-difference slopes, in samples
 
 
 def reduced_strings() -> list[dict]:
@@ -17,21 +22,20 @@ def reduced_strings() -> list[dict]:
             for kind in ("comb", "triangle") for instance, (L, p, K, a) in enumerate(load_strings("reduced", kind))]
 
 
-def lagrange(delay: float, order: int = 5) -> np.ndarray:
-    nodes = np.arange(order + 1)
-    return np.array([np.prod((delay - nodes[nodes != k]) / (k - nodes[nodes != k]))
-                     for k in range(order + 1)])
+def lagrange(u: float) -> np.ndarray:
+    """model.strings.lagrange_weights for one delay; the torch version is several times slower on scalars."""
+    nodes = np.arange(6)
+    return np.array([np.prod((u - nodes[nodes != k]) / (k - nodes[nodes != k])) for k in nodes])
 
 
 def excitation(kind: str, L: float, p: float, n: int) -> np.ndarray:
-    if kind == "comb":
-        e = np.zeros(n)
-        e[0] = 1.0
-        start = int(np.floor(p)) - 2
-        e[start:start + 6] -= lagrange(p - start)
-        return e
-    t = np.arange(n, dtype=float)
-    return np.where(t <= p, t / p, np.clip((L - t) / (L - p), 0, None))
+    if kind == "triangle":
+        return triangle_pluck(torch.tensor(L, dtype=DTYPE), torch.tensor(p, dtype=DTYPE), n).numpy()
+    e = np.zeros(n)
+    e[0] = 1.0
+    start = int(np.floor(p)) - 2
+    e[start:start + 6] -= lagrange(p - start)
+    return e
 
 
 def synth(kind: str, L: float, p: float, K: float, a: float, n: int = N) -> np.ndarray:
@@ -46,9 +50,14 @@ def synth(kind: str, L: float, p: float, K: float, a: float, n: int = N) -> np.n
     return lfilter(numerator, denominator, -K * excitation(kind, L, p, n))
 
 
+def frequencies(n: int) -> np.ndarray:
+    """The n-point rFFT bins in rad/sample."""
+    return 2 * np.pi * np.arange(n // 2 + 1) / n
+
+
 def infinite_magnitude(kind: str, L: float, p: float, K: float, a: float, n: int = N) -> np.ndarray:
     """|X| of the infinite response on the n-point rFFT bins: no truncation, no leakage."""
-    w = 2 * np.pi * np.arange(n // 2 + 1) / n
+    w = frequencies(n)
     z = np.exp(-1j * w)
     numerator = a / 2 + (a + 1) / 2 * z + 0.5 * z ** 2
     denominator = 1 + a * z - K * numerator * np.exp(-1j * w * L)
@@ -58,7 +67,7 @@ def infinite_magnitude(kind: str, L: float, p: float, K: float, a: float, n: int
 
 def loop_response(D: float, g: float, damping: float, n: int = N) -> np.ndarray:
     """1 / (1 - g (1 - d) z^-D / (1 - d z^-1)) on the n-point rFFT bins; an echo or a Schroeder comb without damping."""
-    w = 2 * np.pi * np.arange(n // 2 + 1) / n
+    w = frequencies(n)
     lowpass = (1 - damping) / (1 - damping * np.exp(-1j * w)) if damping else 1.0
     return 1 / (1 - g * lowpass * np.exp(-1j * w * D))
 
@@ -67,19 +76,39 @@ def magnitude(x: np.ndarray) -> np.ndarray:
     return np.abs(np.fft.rfft(x))
 
 
-def make_loss(name: str, Y: np.ndarray):
+def make_loss(name: str, Y: np.ndarray) -> Callable[[np.ndarray], float]:
     """Loss of a magnitude spectrum against the target magnitude Y."""
     if name == "log_squared":
         return lambda M: np.mean((np.log(M + EPS) - np.log(Y + EPS)) ** 2)
     if name == "log":
         return lambda M: np.mean(np.abs(10 * np.log10(M + EPS) - 10 * np.log10(Y + EPS)))
-    if name == "lin":
-        return lambda M: np.mean(np.abs(M - Y)) / Y.mean()
-    beta = {"tilt": 2, "whitened": -2}[name]  # magnitudes weighted by about omega^-beta
-    omega = np.arange(len(Y)) * np.pi / (len(Y) - 1)
-    weight = (omega ** 2 + TILT_CUTOFF ** 2) ** (-beta / 2)
+    tilt = 1 / (frequencies(2 * len(Y) - 2) ** 2 + TILT_CUTOFF ** 2)
+    weight = {"lin": 1.0, "tilt": tilt, "whitened": 1 / tilt}[name]
     weighted = Y * weight
     return lambda M: np.mean(np.abs(M * weight - weighted)) / weighted.mean()
+
+
+def slopes_toward_truth(names: tuple[str, ...], spectrum: Callable[[float], np.ndarray], true: float, low: float,
+                        high: float, draws: int, rng: np.random.Generator) -> dict[tuple[str, str], float]:
+    """Share of drawn delays whose loss slope points to the true delay, per (regime, loss).
+
+    Coarse delays are drawn from [low, high], fine ones from its part within 10% of the truth; both stay at least
+    half a sample from the truth. `spectrum` is the magnitude spectrum as a function of the delay.
+    """
+    target = spectrum(true)
+    losses = [make_loss(name, target) for name in names]
+
+    def toward(value):
+        up, down = spectrum(value + STEP), spectrum(value - STEP)
+        return [(loss(up) - loss(down)) * (value - true) > 0 for loss in losses]
+
+    shares = {}
+    for regime, start, stop in (("coarse", low, high), ("fine", max(low, 0.9 * true), min(high, 1.1 * true))):
+        values = rng.uniform(start, stop, 4 * draws)
+        values = values[np.abs(values - true) >= 0.5][:draws]
+        for name, share in zip(names, np.mean([toward(value) for value in values], axis=0)):
+            shares[regime, name] = float(share)
+    return shares
 
 
 def plateau(K: float, terms: int = 400) -> float:

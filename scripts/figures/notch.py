@@ -9,19 +9,17 @@
 import argparse
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.signal import get_window
 
+from scripts.figures.output import save_figure
 from scripts.figures.signals import (dilogarithm, infinite_magnitude, magnitude, make_loss, plateau,
                                      pluck_plateau, reduced_strings, synth)
 
 ERRORS = np.round(np.arange(-8, 8.0001, 0.05), 2)
-WINDOWS = {"rectangular": np.ones, "Hann": lambda n: 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(n) / n),
-           "Blackman": lambda n: (0.42 - 0.5 * np.cos(2 * np.pi * np.arange(n) / n)
-                                  + 0.08 * np.cos(4 * np.pi * np.arange(n) / n))}
-LENGTHS = {"rectangular": (2048, 4096, 8192, 16384, 32768), "Hann": (2048, 8192, 32768), "Blackman": (8192,)}
+LENGTHS = {"rectangular": (2048, 4096, 8192, 16384, 32768), "Hann": (2048, 8192, 32768), "Blackman": (8192,),
+           "none": (8192,)}  # signal lengths per window; none: the infinite response
 SPECTRA = ((lambda kind, L, p, K, a: magnitude(synth(kind, L, p, K, a)), "o-", "8,192 samples"),
            (infinite_magnitude, "x", "infinite response"))
 
@@ -39,18 +37,18 @@ def half_width(loss: np.ndarray) -> float:
 
 
 def notch_widths(case: dict) -> dict:
-    """Half-width of the log-loss notch in L per (window, length), and for the infinite response."""
-    parameters = case["p"], case["K"], case["a"]
+    """Half-width of the log-loss notch in L per (window, length)."""
+    def spectrum(error, name, n):
+        string = case["kind"], case["L"] + error, case["p"], case["K"], case["a"], n
+        if name == "none":
+            return infinite_magnitude(*string)
+        return magnitude(synth(*string) * get_window(name.lower(), n))
+
     widths = {}
     for name, lengths in LENGTHS.items():
         for n in lengths:
-            window = WINDOWS[name](n)
-            loss = make_loss("log", magnitude(synth(case["kind"], case["L"], *parameters, n) * window))
-            widths[name, n] = half_width(np.array(
-                [loss(magnitude(synth(case["kind"], case["L"] + d, *parameters, n) * window)) for d in ERRORS]))
-    loss = make_loss("log", infinite_magnitude(case["kind"], case["L"], *parameters))
-    widths["none", 8192] = half_width(np.array(
-        [loss(infinite_magnitude(case["kind"], case["L"] + d, *parameters)) for d in ERRORS]))
+            loss = make_loss("log", spectrum(0, name, n))
+            widths[name, n] = half_width(np.array([loss(spectrum(error, name, n)) for error in ERRORS]))
     return widths
 
 
@@ -93,9 +91,9 @@ def width_panel(axis, cases: list[dict]) -> None:
     widths = [(case["kind"], notch_widths(case)) for case in cases]
     for color, kind in (("C0", "comb"), ("C1", "triangle")):
         for name, style in (("rectangular", "o-"), ("Hann", "s--"), ("Blackman", "^"), ("none", "x")):
-            lengths = LENGTHS.get(name, (8192,))
-            axis.plot(lengths, [np.median([w[name, n] for k, w in widths if k == kind]) for n in lengths], style,
-                      color=color, ms=4, lw=1, label=f"{kind}, {'no window' if name == 'none' else name}")
+            medians = [np.median([w[name, n] for k, w in widths if k == kind]) for n in LENGTHS[name]]
+            axis.plot(LENGTHS[name], medians, style, color=color, ms=4, lw=1,
+                      label=f"{kind}, {'no window' if name == 'none' else name}")
     axis.set_xscale("log", base=2)
     axis.set(xlabel="Signal length", ylabel="L notch half-width (samples)", ylim=(0, 2), title="(c) leakage")
     axis.legend(fontsize=6)
@@ -113,8 +111,7 @@ def main() -> None:
     pluck_panel(axes[1], cases, args.comb_instances)
     width_panel(axes[2], cases)
     figure.tight_layout()
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(args.output)
+    save_figure(args.output, figure)
 
 
 if __name__ == "__main__":

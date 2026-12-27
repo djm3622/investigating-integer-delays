@@ -13,7 +13,9 @@ import yaml
 from data import ROOT, load_strings
 from data.excitations import make_excitation
 from fitting.standard_losses import STANDARD_LOSSES, StandardLoss
-from model.batched import DTYPE, BatchedString, DelayEffect
+from model import DTYPE
+from model.effects import DelayEffect
+from model.strings import BatchedString
 
 STRINGS = ("comb", "triangle")
 TRACE_EVERY = 10     # steps between recorded losses and delays

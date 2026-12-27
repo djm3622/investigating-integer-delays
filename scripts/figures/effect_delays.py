@@ -8,16 +8,14 @@ truncated, so the delay is an exact fractional delay.
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
-import csv
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.signal import lfilter
 
-from scripts.figures.signals import dilogarithm, loop_response, magnitude, make_loss
+from scripts.figures.output import save_figure, write_csv
+from scripts.figures.signals import dilogarithm, loop_response, magnitude, make_loss, slopes_toward_truth
 
 N = 16384
 FINE = 16 * N
@@ -26,7 +24,6 @@ GAINS = (0.5, 0.7, 0.9, 0.95, 0.98)
 LOSSES = ("log", "log_squared", "lin", "tilt", "whitened")
 CASES = 8            # true delays per system and gain
 DRAWS = 50           # delays per case and regime
-STEP = 1e-3
 SYSTEMS = {          # name: (damping of the loop, excitation)
     "echo, white": (0.0, "white"),
     "echo, speech-like": (0.0, "speech"),
@@ -51,12 +48,6 @@ def burst(kind: str, rng: np.random.Generator) -> np.ndarray:
     return lfilter([1.0], [1.0, -0.9], x) * np.hanning(2048)
 
 
-def spectra(E_fine: np.ndarray, E: np.ndarray, D: float, g: float, damping: float) -> tuple[np.ndarray, np.ndarray]:
-    """|X| of the infinite response on the N-point bins, and of the N-sample truncated signal."""
-    signal = np.fft.irfft(E_fine * loop_response(D, g, damping, FINE), FINE)[:N]
-    return np.abs(E * loop_response(D, g, damping, N)), magnitude(signal)
-
-
 def run(job: tuple[str, float, int]) -> dict:
     system, g, index = job
     damping, excitation = SYSTEMS[system]
@@ -65,27 +56,19 @@ def run(job: tuple[str, float, int]) -> dict:
     E_fine, E = np.fft.rfft(e, FINE), np.fft.rfft(e, N)
     D0 = float(rng.uniform(150, 500))
 
-    def both(D):
-        return spectra(E_fine, E, D, g, damping)
+    def infinite(D):
+        return np.abs(E * loop_response(D, g, damping, N))
 
-    infinite, finite = both(D0)
+    def finite(D):
+        return magnitude(np.fft.irfft(E_fine * loop_response(D, g, damping, FINE), FINE)[:N])
+
     row = {"system": system, "g": g, "case": index, "D0": D0}
-    for version, target in (("infinite", infinite), ("finite", finite)):
-        loss = make_loss("log_squared", target)
-        far = [loss(both(D)[version == "finite"]) for D in D0 + np.array([7, -9, 13])]
+    for version, spectrum in (("infinite", infinite), ("finite", finite)):
+        loss = make_loss("log_squared", spectrum(D0))
+        far = [loss(spectrum(D0 + error)) for error in (7, -9, 13)]
         row[f"{version}_plateau_over_Li2"] = float(np.median(far) / dilogarithm(g * g))
-    losses = [make_loss(name, finite) for name in LOSSES]
-
-    def toward(D):
-        up, down = both(D + STEP)[1], both(D - STEP)[1]
-        return [(f(up) - f(down)) * (D - D0) > 0 for f in losses]
-
-    for regime, (low, high) in (("coarse", (100.0, 600.0)), ("fine", (0.9 * D0, 1.1 * D0))):
-        values = rng.uniform(low, high, 4 * DRAWS)
-        values = values[np.abs(values - D0) >= 0.5][:DRAWS]
-        for name, fraction in zip(LOSSES, np.mean([toward(D) for D in values], axis=0)):
-            row[f"{regime}_{name}"] = float(fraction)
-    return row
+    shares = slopes_toward_truth(LOSSES, finite, D0, 100.0, 600.0, DRAWS, rng)
+    return row | {f"{regime}_{name}": share for (regime, name), share in shares.items()}
 
 
 def main() -> None:
@@ -96,11 +79,7 @@ def main() -> None:
     jobs = [(system, g, index) for system in SYSTEMS for g in GAINS for index in range(CASES)]
     with ProcessPoolExecutor(args.workers) as pool:
         rows = list(pool.map(run, jobs))
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.with_suffix(".csv").open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
+    write_csv(args.output.with_suffix(".csv"), rows)
 
     def mean(key, system, gains):
         return np.mean([r[key] for r in rows if r["system"] == system and r["g"] in gains])
@@ -129,7 +108,7 @@ def main() -> None:
     left.set(xlabel="Loop gain g", ylabel="Squared log plateau / Li$_2$(g$^2$)")
     left.legend(fontsize=6)
     figure.tight_layout()
-    figure.savefig(args.output)
+    save_figure(args.output, figure)
 
 
 if __name__ == "__main__":

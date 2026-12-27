@@ -19,7 +19,8 @@ import yaml
 from data import ROOT, load_strings
 from fitting.losses import EPS
 from fitting.standard_losses import StandardLoss
-from model.batched import DTYPE, BatchedString
+from model import DTYPE
+from model.strings import BatchedString
 from scripts.score_standard_losses import exact_by_target, interval
 
 OFFSETS = (1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0)
