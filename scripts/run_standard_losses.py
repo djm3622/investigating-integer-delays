@@ -85,7 +85,7 @@ def fit_strings(job: dict, config: dict) -> dict:
         L, p = L_start[chunk].clone().requires_grad_(), p_start[chunk].clone().requires_grad_()
         K_raw = torch.full_like(L, logit(unit), requires_grad=True)
         a_raw = torch.full_like(L, logit(config["initial_a"]), requires_grad=True)
-        loss = StandardLoss(job["loss"], target[first:first + STRINGS_PER_CHUNK].to(dtype), starts, **job["windows"])
+        loss = StandardLoss(job["loss"], target[first:first + STRINGS_PER_CHUNK].to(dtype), starts, **job["options"])
 
         def gains() -> tuple[torch.Tensor, torch.Tensor]:
             return K_low + (K_high - K_low) * torch.sigmoid(K_raw), torch.sigmoid(a_raw)
@@ -144,7 +144,7 @@ def fit_effect(job: dict, config: dict) -> dict:
     g_raw = torch.zeros(count, dtype=DTYPE, requires_grad=True)
     d_raw = torch.full((count,), -1.0, dtype=DTYPE, requires_grad=True)
     chunks = [slice(i, i + EFFECTS_PER_CHUNK) for i in range(0, count, EFFECTS_PER_CHUNK)]
-    losses = [StandardLoss(job["loss"], target[chunk].to(dtype), **job["windows"]) for chunk in chunks]
+    losses = [StandardLoss(job["loss"], target[chunk].to(dtype), **job["options"]) for chunk in chunks]
 
     def output(chunk: slice) -> torch.Tensor:
         return effect(D[chunk], 0.99 * torch.sigmoid(g_raw[chunk]), 0.9 * torch.sigmoid(d_raw[chunk]))
@@ -171,10 +171,15 @@ def fit_effect(job: dict, config: dict) -> dict:
 
 def make_jobs(config: dict, args: argparse.Namespace) -> list[dict]:
     jobs, snr_db = [], args.snr_db
-    windows = {"centred": args.centred, "sizes": args.sizes}
+    options = {"centred": args.centred, "sizes": args.sizes}
     noise = "clean" if snr_db is None else f"snr{snr_db:g}"
     if (args.centred or args.sizes) and any(not loss.startswith("ddsp") for loss in args.losses):
         raise SystemExit("--centred and --sizes check the DDSP windows only: add --losses ddsp-tilt")
+    if args.offset is not None:
+        if any(loss != "one-std" for loss in args.losses):
+            raise SystemExit("--offset changes the log of the single spectrum only: add --losses one-std")
+        options["offset"] = args.offset
+        noise += f"_offset{args.offset:g}"
     if args.centred:
         noise += "_centred"
     if args.sizes:
@@ -189,7 +194,7 @@ def make_jobs(config: dict, args: argparse.Namespace) -> list[dict]:
                     for batch in range(batches):
                         label = model if name is None else f"{model}_{name}"
                         jobs.append({"model": model, "input": name, "loss": loss, "range": range_name, "batch": batch,
-                                     "snr_db": snr_db, "windows": windows,
+                                     "snr_db": snr_db, "options": options,
                                      "run_id": f"{range_name}_{noise}/{label}/{loss}_{batch}"})
     return jobs
 
@@ -217,6 +222,7 @@ def main() -> None:
     parser.add_argument("--snr-db", type=float, help="White noise in the target; clean if left out")
     parser.add_argument("--centred", action="store_true", help="Centre the frames of the DDSP loss")
     parser.add_argument("--sizes", type=int, nargs="+", help="Keep only these FFT sizes")
+    parser.add_argument("--offset", type=float, help="Offset inside the log of one-std, 1e-7 if left out")
     parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
     config = yaml.safe_load(args.config.read_text())
