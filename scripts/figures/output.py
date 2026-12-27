@@ -6,7 +6,11 @@ from pathlib import Path
 import matplotlib
 from matplotlib.figure import Figure
 
+from data import ROOT
+
 matplotlib.use("Agg")
+
+FIGURES = ROOT / "output/figures"
 
 
 def write_csv(path: Path, rows: list[dict]) -> None:

@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.signal import get_window
 
-from scripts.figures.output import save_figure
+from scripts.figures.output import FIGURES, save_figure
 from scripts.figures.signals import (dilogarithm, infinite_magnitude, magnitude, make_loss, plateau,
                                      pluck_plateau, reduced_strings, synth)
 
@@ -101,9 +101,9 @@ def width_panel(axis, cases: list[dict]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("output/figures/notch.pdf"))
+    parser.add_argument("--output", type=Path, default=FIGURES / "notch.pdf")
     parser.add_argument("--comb-instances", type=int, nargs="+", default=[1, 29],
-                        help="Single-source comb cases to draw: one well damped, one lightly damped")
+                        help="Comb strings to draw: one well damped, one lightly damped")
     args = parser.parse_args()
     cases = reduced_strings()
     figure, axes = plt.subplots(1, 3, figsize=(10.8, 2.9))

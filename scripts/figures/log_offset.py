@@ -13,11 +13,11 @@ import numpy as np
 import torch
 import yaml
 
-from data import ROOT, load_strings
+from data import load_strings
 from fitting.losses import EPS, StandardLoss
 from model import DTYPE
 from model.strings import BatchedString
-from scripts.figures.output import save_figure, write_csv
+from scripts.figures.output import FIGURES, save_figure, write_csv
 from scripts.runs import CONFIG, RUNS, exact_by_target, interval, run_name
 
 # (loss, offset); linear magnitudes are the limit of a large offset
@@ -97,7 +97,7 @@ def draw(rows: list[dict], path: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=Path, default=RUNS)
-    parser.add_argument("--output", type=Path, default=ROOT / "output/figures/log_offset.pdf")
+    parser.add_argument("--output", type=Path, default=FIGURES / "log_offset.pdf")
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     jobs = [(range_name, kind) for range_name in RANGES for kind in KINDS]

@@ -24,7 +24,8 @@ the letter does not report.
 - `fitting/descent.py`: the descent, `fit_strings` and `fit_effect`.
 - `data/`: `standard_loss_strings.json`, the 32 test strings per excitation and delay range, and `excitations.py`,
   the inputs of the effects.
-- `configs/standard_losses.yaml`: every setting of the fits, for the reduced and the extended delay ranges.
+- `configs/standard_losses.yaml`: delay ranges, learning rates, steps and seeds of the fits, for the reduced and the extended
+  ranges.
 - `scripts/`: `run_standard_losses.py` runs the fits, `score_standard_losses.py` prints the table, `figures/` draws
   the figures. `runs.py` holds the names of the run folders and reads them.
 - `matlab/`: a separate generator of plucked strings as WAV files. The Python code synthesizes its own targets and
@@ -53,8 +54,9 @@ done
 Each batch of fits writes one JSON to `output/standard_losses/<run>/<system>/<loss>_<batch>.json`; finished ones are
 skipped, so a run can be resumed. `<run>` is the delay range and the noise, such as `reduced_clean`,
 `extended_snr40` or `reduced_clean_offset1`; `<system>` is the string, or the effect and its input, such as
-`echo_impulse`. A file holds the starts, the found and true parameters, which fits are exact, the loss at the end and at
-the truth, and `trace`: the loss and the delays every ten steps.
+`echo_impulse`. A file holds the starts, the found parameters, the true delays, which fits are exact,
+the loss at the end and at the truth, and `trace`: the loss and the delays every ten steps and at the last.
+Finished files are kept even if the configuration changes, so use a new `--output` folder for new settings.
 
 The descent is sensitive to rounding, on the effects and with a log loss, so single fits can end elsewhere on another
 machine or PyTorch version; compare the rates.
@@ -64,15 +66,16 @@ machine or PyTorch version; compare the rates.
 | Result | Command | Reads |
 |---|---|---|
 | Rates of exact recovery with 95% intervals, by loss and system | `python -m scripts.score_standard_losses` | `reduced_clean`, `extended_clean`; others with `--runs` |
-| Loss and share of correct delays against the step | `python -m scripts.figures.loss_curves` | `reduced_clean`; another with `--runs <folder>` |
+| Loss and share of correct delays against the step | `python -m scripts.figures.loss_curves` | `reduced_clean`; another with `--runs output/standard_losses/<run>` |
 | Offset inside the log: recovery and slope direction | `python -m scripts.figures.log_offset` | the `one-std` and `one-lin` string runs and the `_offset` runs |
 | Log loss around the true `L` and `p` against the closed forms, and the width of the notch | `python -m scripts.figures.notch` | nothing, computed in place |
 | How often each loss's slope points to the true `L` and `p`, including whitened magnitudes | `python -m scripts.figures.slope_direction` | nothing, computed in place |
 | The same slope test, and the closed form, for an echo, a Schroeder comb and a damped comb | `python -m scripts.figures.effect_delays` | nothing, computed in place |
 
 Figures go to `output/figures/` as PDF. `log_offset`, `slope_direction` and `effect_delays` also write the plotted
-numbers as a CSV beside the PDF. To use fits saved elsewhere, pass their folder: `--output` for the scorer, `--runs` for
-the two figures.
+numbers as a CSV beside the PDF. To use fits saved elsewhere, pass the
+folder that holds the runs to the scorer (`--output`) and to `log_offset` (`--runs`), and the folder of one run to
+`loss_curves` (`--runs`).
 
 ## Acknowledgement
 

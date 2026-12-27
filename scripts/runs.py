@@ -1,4 +1,4 @@
-"""Files of run_standard_losses.py: where each run is saved, and how the scoring and the figures read it."""
+"""Files of run_standard_losses.py: where each run is saved, and how the scoring and the figures read and average it."""
 
 import json
 from pathlib import Path

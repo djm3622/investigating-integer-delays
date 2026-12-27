@@ -1,4 +1,4 @@
-# Standard losses: one target and one random start per fit, no restart and no polish.
+# Standard losses: one target and one random start per fit.
 # A learning rate is [first, last] of a cosine schedule. "reduced" and "extended" are the two delay ranges.
 # Rates were chosen on separate targets and starts, one setting per group of models and range, the same for every loss.
 strings:

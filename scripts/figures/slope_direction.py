@@ -10,7 +10,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from scripts.figures.output import save_figure, write_csv
+from scripts.figures.output import FIGURES, save_figure, write_csv
 from scripts.figures.signals import magnitude, reduced_strings, slopes_toward_truth, synth
 
 LOSSES = ("log", "lin", "tilt", "whitened")
@@ -42,7 +42,7 @@ def directions(case: dict) -> list[dict]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("output/figures/slope_direction.pdf"))
+    parser.add_argument("--output", type=Path, default=FIGURES / "slope_direction.pdf")
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     with ProcessPoolExecutor(args.workers) as pool:

@@ -6,9 +6,8 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from data import ROOT
 from fitting.losses import FAMILIES, FORMS
-from scripts.figures.output import save_figure
+from scripts.figures.output import FIGURES, save_figure
 from scripts.runs import INPUTS, RUNS, load_runs, system_name
 
 COLOURS = {"std": "#2a78d6", "lin": "#eb6834", "tilt": "#1baf7a"}
@@ -50,11 +49,13 @@ def draw(root: Path, family: str, name: str, path: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--runs", type=Path, default=RUNS / "reduced_clean")
+    parser.add_argument("--runs", type=Path, default=RUNS / "reduced_clean", help="Folder of one run")
     parser.add_argument("--families", nargs="+", choices=FAMILIES, default=FAMILIES)
     parser.add_argument("--inputs", nargs="+", default=INPUTS)
-    parser.add_argument("--output", type=Path, default=ROOT / "output/figures")
+    parser.add_argument("--output", type=Path, default=FIGURES)
     args = parser.parse_args()
+    if not any(args.runs.glob("*/*.json")):
+        parser.error(f"no runs in {args.runs}")
     for family in args.families:
         for name in args.inputs:
             draw(args.runs, family, name, args.output / f"loss_curves_{args.runs.name}_{family}_{name}.pdf")
