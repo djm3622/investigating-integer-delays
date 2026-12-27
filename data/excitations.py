@@ -5,6 +5,8 @@ import numpy as np
 SAMPLE_RATE = 16000
 SWEEP_SAMPLES = 8192
 SWEEP_BAND = 20.0, 7600.0  # Hz
+TIME = np.arange(SWEEP_SAMPLES) / SAMPLE_RATE
+DURATION = SWEEP_SAMPLES / SAMPLE_RATE
 
 
 def _fade(x: np.ndarray, size: int = 64) -> np.ndarray:
@@ -15,21 +17,17 @@ def _fade(x: np.ndarray, size: int = 64) -> np.ndarray:
     return x
 
 
-def _time() -> tuple[np.ndarray, float]:
-    return np.arange(SWEEP_SAMPLES) / SAMPLE_RATE, SWEEP_SAMPLES / SAMPLE_RATE
-
-
 def sweep() -> np.ndarray:
     """Exponential sweep: its spectrum falls with frequency, and its frequencies arrive in order."""
-    (t, duration), (low, high) = _time(), SWEEP_BAND
+    low, high = SWEEP_BAND
     rate = np.log(high / low)
-    return _fade(np.sin(2 * np.pi * low * duration / rate * (np.exp(t * rate / duration) - 1)))
+    return _fade(np.sin(2 * np.pi * low * DURATION / rate * (np.exp(TIME * rate / DURATION) - 1)))
 
 
 def flat_sweep() -> np.ndarray:
     """Linear sweep: flat spectrum, frequencies in order."""
-    (t, duration), (low, high) = _time(), SWEEP_BAND
-    return _fade(np.sin(2 * np.pi * (low * t + (high - low) * t * t / 2 / duration)))
+    low, high = SWEEP_BAND
+    return _fade(np.sin(2 * np.pi * (low * TIME + (high - low) * TIME * TIME / 2 / DURATION)))
 
 
 def scramble(x: np.ndarray) -> np.ndarray:

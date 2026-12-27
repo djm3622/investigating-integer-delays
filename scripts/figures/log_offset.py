@@ -6,41 +6,36 @@ run_standard_losses.py; the slope is computed here, with the other parameters at
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
-import csv
-import json
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import yaml
 
-from data.cases import ROOT
-from fitting.losses import EPS
-from fitting.standard_losses import StandardLoss
-from model.batched import DTYPE, BatchedString
-from scripts.score_standard_losses import exact_by_target, interval
+from data import load_strings
+from fitting.losses import EPS, StandardLoss
+from model import DTYPE
+from model.strings import BatchedString
+from scripts.figures.output import FIGURES, save_figure, write_csv
+from scripts.runs import CONFIG, RUNS, exact_by_target, interval, run_name
 
-OFFSETS = (1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0)
-SETTINGS = (EPS, *OFFSETS, None)                    # None: linear magnitudes, the limit of a large offset
+# (loss, offset); linear magnitudes are the limit of a large offset
+SETTINGS = (*(("one-std", offset) for offset in (EPS, 1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0)), ("one-lin", EPS))
 POSITIONS = (-1.4, 0, 1, 2, 3, 4, 5, 6.4)
 LABELS = ("$10^{-7}$", "0.001", "0.01", "0.1", "1", "10", "100", "Linear")
 KINDS = {"comb": ("Comb", "#4d4d4d", "s"), "triangle": ("Triangle", "#7b3fb5", "o")}
 RANGES = {"reduced": ("-", None), "extended": ("--", "white")}
 DRAWS = 64          # delays per string
 NEAR = 2            # samples around the truth that are left out
-CONFIG = ROOT / "configs/standard_losses.yaml"
 
 
-def recovery(root: Path, range_name: str, kind: str, offset: float | None) -> np.ndarray:
+def recovery(root: Path, range_name: str, kind: str, loss: str, offset: float) -> np.ndarray:
     """(strings, starts) of exact fits."""
-    suffix = "" if offset in (EPS, None) else f"_offset{offset:g}"
-    folder = root / f"{range_name}_clean{suffix}" / kind
-    exact = exact_by_target(folder, "one-lin" if offset is None else "one-std")
+    folder = root / run_name(range_name, offset=None if offset == EPS else offset) / kind
+    exact = exact_by_target(folder, loss)
     if len(exact) == 0:
-        raise SystemExit(f"No runs in {folder}")
+        raise SystemExit(f"No {loss} runs in {folder}")
     return exact
 
 
@@ -53,16 +48,15 @@ def slope_directions(job: tuple[str, str]) -> np.ndarray:
     synthesize = BatchedString(kind, config["n_samples"], high)
     generator = torch.Generator().manual_seed(1)
     shares = []
-    for case in json.loads((ROOT / config["cases"]).read_text())[range_name][kind]:
+    for case in load_strings(range_name, kind):
         truth = torch.tensor(case, dtype=DTYPE)[:, None]
         L_true, p, K, a = truth
         L = low + (high - low) * torch.rand(DRAWS, generator=generator, dtype=DTYPE)
         L = L[(L > p + 4) & ((L - L_true).abs() > NEAR)].requires_grad_()
         signal, target = synthesize(L, *(v.expand(len(L)) for v in (p, K, a))), synthesize(*truth)
         row = []
-        for offset in SETTINGS:
-            loss = (StandardLoss("one-lin", target, len(L)) if offset is None
-                    else StandardLoss("one-std", target, len(L), offset=offset))
+        for name, offset in SETTINGS:
+            loss = StandardLoss(name, target, len(L), offset=offset)
             slope, = torch.autograd.grad(loss(signal).sum(), L, retain_graph=True)
             row.append((slope * (L.detach() - L_true) > 0).to(DTYPE).mean().item())
         shares.append(row)
@@ -96,33 +90,29 @@ def draw(rows: list[dict], path: Path) -> None:
         axis.set_title(f"({letter})", loc="left", fontsize=8)
     figure.legend(*axes[0].get_legend_handles_labels(), loc="outside upper center", ncols=2, frameon=False,
                   columnspacing=1.2, handletextpad=0.3)
-    figure.savefig(path)
+    save_figure(path, figure)
     plt.close(figure)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--runs", type=Path, default=ROOT / "output/standard_losses")
-    parser.add_argument("--output", type=Path, default=ROOT / "output/figures/log_offset.pdf")
+    parser.add_argument("--runs", type=Path, default=RUNS)
+    parser.add_argument("--output", type=Path, default=FIGURES / "log_offset.pdf")
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     jobs = [(range_name, kind) for range_name in RANGES for kind in KINDS]
-    exact = {job: [recovery(args.runs, *job, offset) for offset in SETTINGS] for job in jobs}
+    exact = {job: [recovery(args.runs, *job, *setting) for setting in SETTINGS] for job in jobs}
     with ProcessPoolExecutor(args.workers) as pool:
         slopes = dict(zip(jobs, pool.map(slope_directions, jobs)))
     rows = []
     for job in jobs:
         for measure, groups in (("exact", exact[job]), ("toward_truth", [s[:, None] for s in slopes[job]])):
-            for offset, group in zip(SETTINGS, groups):
+            for (loss, offset), group in zip(SETTINGS, groups):
                 mean, low, high = interval([group])
                 rows.append({"measure": measure, "range": job[0], "kind": job[1],
-                             "offset": "linear" if offset is None else f"{offset:g}", "mean": mean, "low": low,
+                             "offset": "linear" if loss == "one-lin" else f"{offset:g}", "mean": mean, "low": low,
                              "high": high})
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.with_suffix(".csv").open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
+    write_csv(args.output.with_suffix(".csv"), rows)
     for measure in ("exact", "toward_truth"):
         for job in jobs:
             print(measure, *job, *(f"{r['offset']} {r['mean']:.2f}" for r in rows

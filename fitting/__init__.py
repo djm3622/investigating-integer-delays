@@ -1,1 +1,1 @@
-"""Spectral losses and gradient descent with restarts."""
+"""Spectral losses, and gradient descent on the delays."""

@@ -1,12 +1,11 @@
 function make_targets(kind, output_root, params)
-% MAKE_TARGETS  Write the comb or triangle targets of the letter.
+% MAKE_TARGETS  Write comb or triangle strings on a grid of parameters.
 %   make_targets('comb') writes data/vary_all_pluck and make_targets('triangle') writes
-%   data/vary_all_triangle, next to this folder, where the Python loaders look for them.
+%   data/vary_all_triangle, next to this folder. The Python code does not read them.
 %   Each target is a WAV (22025 Hz) and a MAT with its labels; the triangle set also gets
 %   manifest.json. output_root overrides the data folder; params (a struct with any of the
 %   fields L, a, K, ratio, T) overrides the default parameter grid.
-%   Peaks above 0.95 are scaled down and the scale is stored: load_comb rejects scaled targets
-%   and load_triangle divides the scale out.
+%   Peaks above 0.95 are scaled down and the scale is stored; divide it out before comparing.
     if nargin < 2 || isempty(output_root)
         output_root = fullfile(fileparts(fileparts(mfilename('fullpath'))), 'data');
     end
@@ -83,7 +82,7 @@ function make_targets(kind, output_root, params)
 end
 
 function write_manifest(output_dir, Fs, T)
-% The Python loader checks this contract and removes exactly one leading sample.
+% Format of the WAVs: each has one leading zero before the causal samples.
     file = fopen(fullfile(output_dir, 'manifest.json'), 'w');
     if file < 0
         error('Could not write the triangle manifest.');
