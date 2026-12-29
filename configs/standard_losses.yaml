@@ -1,6 +1,7 @@
 # Standard losses: one target and one random start per fit.
 # A learning rate is [first, last] of a cosine schedule. "reduced" and "extended" are the two delay ranges.
-# Rates were chosen on separate targets and starts, one setting per group of models and range, the same for every loss.
+# Rates were chosen on separate targets and starts, one setting per group of models and range, the same for every loss
+# except those listed under rate_scale.
 strings:
   n_samples: 8192             # at 22,025 Hz
   starts: 4                   # per string of data/standard_loss_strings.json
@@ -16,6 +17,8 @@ effects:
   n_samples: 16384            # at 16 kHz
   batch: 24                   # targets per batch, each with its own start
   batches: {one: 2, mr: 2, ddsp: 1, smooth: 1}
+  rate_scale:                 # multiplies both learning rates, by delay range and loss; 1 if not listed
+    extended: {mr-std: 0.3333333333333333}
   models:                     # range of the true gain
     reflection: [0.3, 0.8]
     echo: [0.3, 0.8]
