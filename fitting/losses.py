@@ -13,6 +13,8 @@ std     as published (for one: L1 between 10 log10 magnitudes)
 lin     every log term replaced by the magnitude itself, without the spectral convergence
 tilt    lin with both magnitudes weighted by 1 / (omega^2 + omega_c^2)
 logtilt the distance of the log magnitudes alone, with the weight of tilt: the weight without removing the log
+
+mr-conv and mr-log are the two terms of mr-std on their own, the spectral convergence and the log magnitude.
 """
 
 from math import pi
@@ -21,7 +23,7 @@ import torch
 from torch.nn import functional as F
 
 EPS = 1e-7                  # offset inside the log
-TILT_CUTOFF = 2 * pi / 400  # omega_c, rad/sample
+TILT_PERIOD = 400           # samples; the cutoff omega_c is 2 pi / 400 rad/sample
 # (FFT size, hop, window length)
 RESOLUTIONS = {
     "mr": [(1024, 120, 600), (2048, 240, 1200), (512, 50, 240)],
@@ -31,12 +33,13 @@ RESOLUTIONS = {
 FAMILIES = ("one", *RESOLUTIONS)
 FORMS = ("std", "lin", "tilt", "logtilt")
 STANDARD_LOSSES = tuple(f"{family}-{form}" for family in FAMILIES for form in FORMS)
+TERM_LOSSES = ("mr-conv", "mr-log")
 FLOOR = {"one": 1e-20, "mr": 1e-8, "ddsp": 1e-20, "smooth": 1e-20}  # of the squared magnitude
 
 
-def tilt_weight(omega):
+def tilt_weight(omega, period: float = TILT_PERIOD):
     """Weight of the tilt at each frequency of an array or a tensor, in rad/sample."""
-    return 1 / (omega ** 2 + TILT_CUTOFF ** 2)
+    return 1 / (omega ** 2 + (2 * pi / period) ** 2)
 
 
 def flat_top(size: int) -> torch.Tensor:
@@ -79,12 +82,13 @@ class StandardLoss:
     """
 
     def __init__(self, name: str, targets: torch.Tensor, repeats: int = 1, centred: bool = False,
-                 sizes: list[int] | None = None, offset: float = EPS) -> None:
+                 sizes: list[int] | None = None, offset: float = EPS, period: float = TILT_PERIOD) -> None:
         """`centred` frames and a subset of FFT `sizes` serve the check of the DDSP windows only.
 
         `offset` is added to the magnitudes inside the log of one-std; the other losses keep their published offsets.
+        `period` sets the cutoff of the tilt, 2 pi / period.
         """
-        if name not in STANDARD_LOSSES:
+        if name not in STANDARD_LOSSES + TERM_LOSSES:
             raise ValueError(f"Unknown loss: {name}")
         if offset != EPS and name != "one-std":
             raise ValueError(f"The offset applies to one-std only, not to {name}")
@@ -96,7 +100,7 @@ class StandardLoss:
         if not self.resolutions:
             raise ValueError(f"{name} has none of the FFT sizes {sizes}")
         self.windows = [self._window(size).to(targets.dtype) for _, _, size in self.resolutions]
-        self.weights = [self._weight(n_fft).to(targets.dtype) if self.form.endswith("tilt") else 1.0
+        self.weights = [self._weight(n_fft, period).to(targets.dtype) if self.form.endswith("tilt") else 1.0
                         for n_fft, _, _ in self.resolutions]
         with torch.no_grad():
             self.targets = [m.repeat_interleave(repeats, 0) for m in self._magnitudes(targets)]
@@ -105,8 +109,8 @@ class StandardLoss:
         return flat_top(size) if self.family == "smooth" else torch.hann_window(size, dtype=torch.float64)
 
     @staticmethod
-    def _weight(n_fft: int) -> torch.Tensor:
-        return tilt_weight(2 * pi * torch.arange(n_fft // 2 + 1, dtype=torch.float64) / n_fft)
+    def _weight(n_fft: int, period: float) -> torch.Tensor:
+        return tilt_weight(2 * pi * torch.arange(n_fft // 2 + 1, dtype=torch.float64) / n_fft, period)
 
     def _magnitudes(self, x: torch.Tensor) -> list[torch.Tensor]:
         floor = FLOOR[self.family]
@@ -126,7 +130,7 @@ class StandardLoss:
 
     def __call__(self, x: torch.Tensor) -> torch.Tensor:
         magnitudes = self._magnitudes(x.to(self.targets[0].dtype))
-        term = self._published if self.form == "std" else self._linear
+        term = self._published if self.form in ("std", "conv", "log") else self._linear
         total = sum(term(*arrays) for arrays in zip(magnitudes, self.targets, self.weights))
         return total / len(self.resolutions) if self.family == "mr" else total
 
@@ -149,7 +153,10 @@ class StandardLoss:
         if self.family == "mr":
             convergence = ((magnitude - target).square().sum(axes).clamp_min(1e-24).sqrt()
                            / target.square().sum(axes).sqrt())
-            return convergence + (magnitude.log() - target.log()).abs().mean(axes)
+            if self.form == "conv":
+                return convergence
+            log_distance = (magnitude.log() - target.log()).abs().mean(axes)
+            return log_distance if self.form == "log" else convergence + log_distance
         if self.family == "ddsp":
             return ((magnitude - target).abs().mean(axes)
                     + ((magnitude + EPS).log() - (target + EPS).log()).abs().mean(axes))

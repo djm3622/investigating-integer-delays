@@ -10,17 +10,25 @@ strings:
   initial_K: 0.9
   initial_a: 0.5
   gain_range: [0.5, 1.0]
+  integer_slope: {starts: 2}  # with --integer-slope
+  tuning: {starts: 2, start_seed: 500}    # with --tuning, on data.tuning_strings
   rate_scale:                 # multiplies both learning rates, by excitation, delay range and loss; 1 if not listed
     comb:
       extended: {mr-std: 0.3333333333333333, mr-lin: 0.3333333333333333}
     triangle:
-      extended: {mr-std: 0.3333333333333333, mr-tilt: 3.3333333333333335, mr-logtilt: 0.3333333333333333}
+      extended:
+        mr-std: 0.3333333333333333
+        mr-conv: 0.3333333333333333
+        mr-log: 0.3333333333333333
+        mr-logtilt: 0.3333333333333333
+        mr-tilt: 3.3333333333333335
   ranges:
     reduced: {L: [100, 200], p_max: 100, steps: 1500, delay_rate: [3.0, 0.1], gain_rate: [0.1, 0.01]}
     extended: {L: [67, 269], p_max: 135, steps: 1500, delay_rate: [9.0, 0.3], gain_rate: [0.3, 0.03]}
 effects:
   n_samples: 16384            # at 16 kHz
   batch: 24                   # targets per batch, each with its own start
+  tuning: {batch: 12}         # with --tuning, as batch 90
   batches: {one: 2, mr: 2, ddsp: 1, smooth: 1}
   rate_scale:                 # multiplies both learning rates, by delay range and loss; 1 if not listed
     extended: {mr-std: 0.3333333333333333}

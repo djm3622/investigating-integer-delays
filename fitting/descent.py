@@ -4,7 +4,7 @@ from math import cos, log, pi
 
 import torch
 
-from data import load_strings
+from data import load_strings, tuning_strings
 from data.excitations import make_excitation
 from fitting.losses import StandardLoss
 from model import DTYPE
@@ -25,9 +25,13 @@ def cosine(rate: list[float], step: int, last: int) -> float:
 
 
 def scaled_rates(settings: dict, scales: dict, job: dict) -> dict:
-    """The settings, both learning rates multiplied by the scale of the delay range and loss, 1 if not listed."""
-    scale = scales.get(job["range"], {}).get(job["loss"], 1)
-    return {**settings, **{key: [scale * rate for rate in settings[key]] for key in ("delay_rate", "gain_rate")}}
+    """The settings with both learning rates scaled and the steps multiplied.
+
+    The scale is job["rate"], or else the one listed for the delay range and the loss, 1 if there is none.
+    """
+    scale = scales.get(job["range"], {}).get(job["loss"], 1) if job["rate"] is None else job["rate"]
+    rates = {key: [scale * rate for rate in settings[key]] for key in ("delay_rate", "gain_rate")}
+    return {**settings, **rates, "steps": settings["steps"] * job["longer"]}
 
 
 def add_noise(x: torch.Tensor, snr_db: float | None, seed: int) -> torch.Tensor:
@@ -95,12 +99,20 @@ def descend(output, losses: list[tuple[slice, StandardLoss]], delays: list[torch
 
 
 def fit_strings(job: dict, config: dict) -> dict:
-    """Every string of one excitation from `starts` random starts; L, p, K and a are learned."""
+    """Every string of one excitation from `starts` random starts; L, p, K and a are learned.
+
+    With job["integer_slope"], the strings run at the integer nearest to L, see evaluate(); p stays continuous.
+    job["tuning"] takes other strings and starts.
+    """
     config, kind = config["strings"], job["model"]
+    if job["integer_slope"]:
+        config = {**config, **config["integer_slope"]}
+    if job["tuning"]:
+        config = {**config, **config["tuning"]}
     settings = scaled_rates(config["ranges"][job["range"]], config["rate_scale"][kind], job)
     starts = config["starts"]
     (low, high), p_max, (K_low, K_high) = settings["L"], settings["p_max"], config["gain_range"]
-    strings = torch.tensor(load_strings(job["range"], kind), dtype=DTYPE).T
+    strings = torch.tensor((tuning_strings if job["tuning"] else load_strings)(job["range"], kind), dtype=DTYPE).T
     truth = strings.repeat_interleave(starts, 1)
     synthesize = BatchedString(kind, config["n_samples"], high)
     target = add_noise(synthesize(*strings), job["snr_db"], config["noise_seed"])
@@ -122,8 +134,12 @@ def fit_strings(job: dict, config: dict) -> dict:
         K_raw.clamp_(max=logit((K_MAX - K_low) / (K_high - K_low)))    # the raw values, so no gradient is lost
         a_raw.clamp_(max=logit(A_MAX))
 
-    trace = descend(lambda chunk: synthesize(L[chunk], p[chunk], *gains(chunk)), losses, [L, p], [K_raw, a_raw],
-                    settings, settings["steps"] - 1, project)
+    def output(chunk: slice, shift: int = 0) -> torch.Tensor:
+        delay = L[chunk].detach().round() + shift if job["integer_slope"] else L[chunk]
+        return synthesize(delay, p[chunk], *gains(chunk))
+
+    trace = descend(output, losses, [L, p], [K_raw, a_raw], settings, settings["steps"] - 1, project,
+                    L if job["integer_slope"] else None)
     K, a = gains(slice(None))
     final = evaluate(lambda chunk: synthesize(L[chunk].round(), p[chunk].round(), *gains(chunk)), losses)
     at_truth = evaluate(lambda chunk: synthesize(*truth[:, chunk]), losses)
@@ -140,9 +156,12 @@ def fit_strings(job: dict, config: dict) -> dict:
 def fit_effect(job: dict, config: dict) -> dict:
     """One batch of targets, each from one random start; the delay, the gain and the damping are learned.
 
-    With job["integer_slope"], the model runs at integer delays only, see evaluate().
+    With job["integer_slope"], the model runs at integer delays only, see evaluate(). job["tuning"] takes other
+    targets and starts.
     """
     config = config["effects"]
+    if job["tuning"]:
+        config = {**config, **config["tuning"]}
     settings, (g_low, g_high) = config["ranges"][job["range"]][job["model"]], config["models"][job["model"]]
     scales = config["integer_slope"]["rate_scale"] if job["integer_slope"] else config["rate_scale"]
     settings = scaled_rates(settings, scales, job)
