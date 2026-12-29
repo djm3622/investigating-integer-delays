@@ -1,7 +1,8 @@
 """Batches of single delay effects, synthesized in the frequency domain.
 
-The transfer function is evaluated on a circle slightly off the unit circle, so that the periodic wrap-around of the
-inverse FFT is negligible, and the damping is then undone. Delays are continuous and ideal.
+The transfer function is evaluated on a circle slightly off the unit circle, which damps the periodic wrap-around of
+the inverse FFT, and the damping is then undone. Undoing it also amplifies the tail of a fractional delay, so the
+damping is weak and the transform long. Delays are continuous and ideal.
 """
 
 from math import log, pi
@@ -56,12 +57,12 @@ class DelayEffect:
 
     NAMES = ("reflection", "echo", "schroeder", "damped", "pitch_predictor")
 
-    def __init__(self, name: str, signal: torch.Tensor, n_samples: int, n_fft: int = 65536) -> None:
+    def __init__(self, name: str, signal: torch.Tensor, n_samples: int, n_fft: int = 131072) -> None:
         if name not in self.NAMES:
             raise ValueError(f"Unknown effect: {name}")
         self.damped, self.feedback = name == "damped", name != "reflection"
         self.n_samples, self.n_fft = n_samples, n_fft
-        rho = 10 ** (12.8 / n_fft)
+        rho = 10 ** (1 / n_fft)     # damps the wrap-around by 10; a stronger damping makes fractional delays ring
         self.decay = log(rho)
         n = torch.arange(n_fft, dtype=DTYPE)
         self.omega = 2 * pi * n[:n_fft // 2 + 1] / n_fft
