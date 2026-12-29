@@ -3,6 +3,8 @@
 Code for the letter on learning an integer delay by gradient descent: which spectral losses give the delay a
 usable slope, and which do not. Each fit has one target and one random start.
 
+Project page, with sounds and gradient descent in the browser: https://notdavidmill.dev/investigating-integer-delays/
+
 The systems are
 
 - a Karplus--Strong string with integer loop delay `L` and pluck position `p`, loop gain `K` and all-pass
