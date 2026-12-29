@@ -19,11 +19,11 @@ the letter does not report.
 ## Layout
 
 - `model/`: `strings.py` (`BatchedString`) and `effects.py` (`DelayEffect`), batches of signals with continuous delays.
-- `fitting/losses.py`: the thirteen losses, `StandardLoss`. Four families (a single spectrum `one`, the default
+- `fitting/losses.py`: the sixteen losses, `StandardLoss`. Four families (a single spectrum `one`, the default
   multi-resolution loss of auraloss `mr`, the DDSP loss `ddsp`, the smooth loss `smooth`), each as published (`std`),
-  with linear magnitudes (`lin`), and with linear magnitudes and the low-frequency tilt (`tilt`). The log of
-  `one-std` takes an offset, `log(offset + magnitude)`, `1e-7` by default. `mr-logtilt` weights the log magnitudes
-  instead, the tilt without removing the log.
+  with linear magnitudes (`lin`), with linear magnitudes and the low-frequency tilt (`tilt`), and with the tilt on
+  the log magnitudes alone (`logtilt`), the tilt without removing the log. The log of `one-std` takes an offset,
+  `log(offset + magnitude)`, `1e-7` by default.
 - `fitting/descent.py`: the descent, `fit_strings` and `fit_effect`.
 - `data/`: `standard_loss_strings.json`, the 32 test strings per excitation and delay range, and `excitations.py`,
   the inputs of the effects.
@@ -44,6 +44,7 @@ pip install -r requirements.txt
 
 ```bash
 python -m scripts.run_standard_losses --workers 4                                            # all clean fits
+python -m scripts.run_standard_losses --models comb triangle --ranges extended --workers 4    # strings of the letter
 python -m scripts.run_standard_losses --models comb triangle --snr-db 40 --workers 4         # noisy targets
 python -m scripts.run_standard_losses --models reflection echo schroeder damped \
     --losses mr-lin --inputs scrambled_sweep flat_sweep --ranges reduced                     # what the sweep needs
@@ -68,6 +69,9 @@ With `--integer-slope`, each effect runs at the integer nearest to its learned d
 the difference of the losses one sample above and one below. A fractional ideal delay rings over the whole signal and
 disturbs the ordinary slope; this setup leaves the ringing out. The runs go to `extended_clean_integer_slope`.
 
+On the extended range, each form of the multi-resolution loss runs on the strings at its best learning rate, chosen on
+separate strings (`rate_scale` in the configuration). Runs saved before this setting was added used one rate for all.
+
 The descent is sensitive to rounding, on the effects and with a log loss, so single fits can end elsewhere on another
 machine or PyTorch version; compare the rates.
 
@@ -80,9 +84,10 @@ machine or PyTorch version; compare the rates.
 | Offset inside the log: recovery and slope direction | `python -m scripts.figures.log_offset` | the `one-std` and `one-lin` string runs and the `_offset` runs |
 | Log loss around the true `L` and `p` against the closed forms, and the width of the notch | `python -m scripts.figures.notch` | nothing, computed in place |
 | How often each loss's slope points to the true `L` and `p`, including whitened magnitudes | `python -m scripts.figures.slope_direction` | nothing, computed in place |
-| The same slope test, and the closed form, for an echo, a Schroeder comb and a damped comb | `python -m scripts.figures.effect_delays` | nothing, computed in place |
+| The slope test on `L` for the extended range, single-spectrum and multi-resolution loss in all four forms, and for the triangle whitened, at equal energy and with an excitation of fixed length | `python -m scripts.figures.slope_shares` | nothing, computed in place |
+| The slope test on the reduced range, and the closed form, for an echo, a Schroeder comb and a damped comb | `python -m scripts.figures.effect_delays` | nothing, computed in place |
 
-Figures go to `output/figures/` as PDF. `log_offset`, `slope_direction` and `effect_delays` also write the plotted
+Figures go to `output/figures/` as PDF. `log_offset`, `slope_direction`, `slope_shares` and `effect_delays` also write the plotted
 numbers as a CSV beside the PDF. To use fits saved elsewhere, pass the
 folder that holds the runs to the scorer (`--output`) and to `log_offset` (`--runs`), and the folder of one run to
 `loss_curves` (`--runs`).

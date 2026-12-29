@@ -10,8 +10,8 @@ from fitting.losses import FAMILIES, FORMS
 from scripts.figures.output import FIGURES, save_figure
 from scripts.runs import INPUTS, RUNS, load_runs, system_name
 
-COLOURS = {"std": "#2a78d6", "lin": "#eb6834", "tilt": "#1baf7a"}
-LABELS = {"std": "Published", "lin": "Linear", "tilt": "Tilted"}
+COLOURS = {"std": "#2a78d6", "lin": "#eb6834", "tilt": "#1baf7a", "logtilt": "#7b3fb5"}
+LABELS = {"std": "Published", "lin": "Linear", "tilt": "Tilted", "logtilt": "Tilted log"}
 SYSTEMS = {"comb": "Comb string", "triangle": "Triangle string", "reflection": "Single reflection", "echo": "Echo",
            "schroeder": "Schroeder comb", "damped": "Damped comb", "pitch_predictor": "Pitch predictor"}
 
@@ -42,7 +42,7 @@ def draw(root: Path, family: str, name: str, path: Path) -> None:
             axis.spines[["top", "right"]].set_visible(False)
     axes[0, 0].set_ylabel("Loss / loss at start")
     axes[1, 0].set_ylabel("Share within half a sample")
-    figure.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside lower center", ncols=3, frameon=False)
+    figure.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside lower center", ncols=4, frameon=False)
     save_figure(path, figure)
     plt.close(figure)
 
