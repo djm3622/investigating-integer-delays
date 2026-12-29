@@ -14,7 +14,7 @@ def load_strings(range_name: str, kind: str) -> list[list[float]]:
 
 
 def tuning_strings(range_name: str, kind: str) -> list[list[float]]:
-    """32 other strings, for the learning rates and the cutoff of the tilt.
+    """32 other strings, for the multiples of the base learning rates and the cutoff of the tilt.
 
     The delays are new; the relative pluck position, K and a of the test strings are shuffled independently.
     """
