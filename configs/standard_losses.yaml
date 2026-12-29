@@ -19,6 +19,10 @@ effects:
   batches: {one: 2, mr: 2, ddsp: 1, smooth: 1}
   rate_scale:                 # multiplies both learning rates, by delay range and loss; 1 if not listed
     extended: {mr-std: 0.3333333333333333}
+  integer_slope:              # with --integer-slope, tuned on the extended range for the losses of mr and smooth-std, -lin
+    batches: {smooth: 2}
+    rate_scale:
+      extended: {mr-std: 0.3333333333333333, mr-lin: 0.3333333333333333, smooth-std: 3, smooth-lin: 3}
   models:                     # range of the true gain
     reflection: [0.3, 0.8]
     echo: [0.3, 0.8]

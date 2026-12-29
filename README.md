@@ -19,10 +19,11 @@ the letter does not report.
 ## Layout
 
 - `model/`: `strings.py` (`BatchedString`) and `effects.py` (`DelayEffect`), batches of signals with continuous delays.
-- `fitting/losses.py`: the twelve losses, `StandardLoss`. Four families (a single spectrum `one`, the default
+- `fitting/losses.py`: the thirteen losses, `StandardLoss`. Four families (a single spectrum `one`, the default
   multi-resolution loss of auraloss `mr`, the DDSP loss `ddsp`, the smooth loss `smooth`), each as published (`std`),
   with linear magnitudes (`lin`), and with linear magnitudes and the low-frequency tilt (`tilt`). The log of
-  `one-std` takes an offset, `log(offset + magnitude)`, `1e-7` by default.
+  `one-std` takes an offset, `log(offset + magnitude)`, `1e-7` by default. `mr-logtilt` weights the log magnitudes
+  instead, the tilt without removing the log.
 - `fitting/descent.py`: the descent, `fit_strings` and `fit_effect`.
 - `data/`: `standard_loss_strings.json`, the 32 test strings per excitation and delay range, and `excitations.py`,
   the inputs of the effects.
@@ -46,6 +47,9 @@ python -m scripts.run_standard_losses --workers 4                               
 python -m scripts.run_standard_losses --models comb triangle --snr-db 40 --workers 4         # noisy targets
 python -m scripts.run_standard_losses --models reflection echo schroeder damped \
     --losses mr-lin --inputs scrambled_sweep flat_sweep --ranges reduced                     # what the sweep needs
+python -m scripts.run_standard_losses --models reflection echo schroeder damped pitch_predictor \
+    --losses mr-std mr-logtilt mr-lin mr-tilt smooth-std smooth-lin --inputs impulse noise \
+    --ranges extended --integer-slope --workers 4                                            # integer delays only
 python -m scripts.run_standard_losses --models comb triangle --losses ddsp-tilt \
     --centred --sizes 1024 2048 --ranges reduced                                             # windows of the DDSP loss
 for offset in 0.001 0.01 0.1 1 10 100; do                                                    # offset inside the log
@@ -59,6 +63,10 @@ skipped, so a run can be resumed. `<run>` is the delay range and the noise, such
 `echo_impulse`. A file holds the starts, the found parameters, the true delays, which fits are exact,
 the loss at the end and at the truth, and `trace`: the loss and the delays every ten steps and at the last.
 Finished files are kept even if the configuration changes, so use a new `--output` folder for new settings.
+
+With `--integer-slope`, each effect runs at the integer nearest to its learned delay, and the slope in the delay is half
+the difference of the losses one sample above and one below. A fractional ideal delay rings over the whole signal and
+disturbs the ordinary slope; this setup leaves the ringing out. The runs go to `extended_clean_integer_slope`.
 
 The descent is sensitive to rounding, on the effects and with a log loss, so single fits can end elsewhere on another
 machine or PyTorch version; compare the rates.

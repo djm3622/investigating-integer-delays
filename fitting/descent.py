@@ -16,7 +16,7 @@ K_MAX, A_MAX = 0.9995, 0.99
 STRINGS_PER_CHUNK = 8
 EFFECTS_PER_CHUNK = 4
 STRINGS_DOUBLE = ("one-std", "one-lin", "one-tilt", "ddsp-std")     # losses in double precision, single for the rest
-EFFECTS_DOUBLE = ("one-std", "mr-std", "ddsp-std")
+EFFECTS_DOUBLE = ("one-std", "mr-std", "mr-logtilt", "ddsp-std")
 
 
 def cosine(rate: list[float], step: int, last: int) -> float:
@@ -44,20 +44,29 @@ def chunk_losses(job: dict, target: torch.Tensor, double: tuple[str, ...], size:
             for first in range(0, len(target), size)]
 
 
-def evaluate(output, losses: list[tuple[slice, StandardLoss]], backward: bool = False) -> torch.Tensor:
-    """One loss per fit; output(chunk) synthesizes the signals of a slice of the fits."""
+def evaluate(output, losses: list[tuple[slice, StandardLoss]], backward: bool = False,
+             integer_delay: torch.Tensor | None = None) -> torch.Tensor:
+    """One loss per fit; output(chunk) synthesizes the signals of a slice of the fits.
+
+    With `integer_delay`, output(chunk, shift) synthesizes at the nearest integer delay plus `shift`, and the slope in
+    the delay is half the difference of the losses one sample above and one below.
+    """
     values = []
     with torch.set_grad_enabled(backward):
         for chunk, loss in losses:
             value = loss(output(chunk))
             if backward:
                 value.sum().backward()
+                if integer_delay is not None:
+                    with torch.no_grad():
+                        above, below = loss(output(chunk, 1)), loss(output(chunk, -1))
+                    integer_delay[chunk].backward((above - below).to(integer_delay.dtype) / 2)
             values.append(value.detach())
     return torch.cat(values)
 
 
 def descend(output, losses: list[tuple[slice, StandardLoss]], delays: list[torch.Tensor], gains: list[torch.Tensor],
-            settings: dict, last: int, project) -> dict:
+            settings: dict, last: int, project, integer_delay: torch.Tensor | None = None) -> dict:
     """Adam from the given starts, with the last rate at step `last`; project() bounds the parameters."""
     optimizer = torch.optim.Adam([{"params": delays}, {"params": gains}])
     trace = {"step": [], "loss": [], "delays": []}
@@ -65,7 +74,7 @@ def descend(output, losses: list[tuple[slice, StandardLoss]], delays: list[torch
         for group, rate in zip(optimizer.param_groups, (settings["delay_rate"], settings["gain_rate"])):
             group["lr"] = cosine(rate, step, last)
         optimizer.zero_grad()
-        values = evaluate(output, losses, backward=True)
+        values = evaluate(output, losses, True, integer_delay)
         if step % TRACE_EVERY == 0 or step == settings["steps"] - 1:
             trace["step"].append(step)
             trace["loss"].append(values.tolist())
@@ -121,10 +130,14 @@ def fit_strings(job: dict, config: dict) -> dict:
 
 
 def fit_effect(job: dict, config: dict) -> dict:
-    """One batch of targets, each from one random start; the delay, the gain and the damping are learned."""
+    """One batch of targets, each from one random start; the delay, the gain and the damping are learned.
+
+    With job["integer_slope"], the model runs at integer delays only, see evaluate().
+    """
     config = config["effects"]
     settings, (g_low, g_high) = config["ranges"][job["range"]][job["model"]], config["models"][job["model"]]
-    scale = config["rate_scale"].get(job["range"], {}).get(job["loss"], 1)
+    scales = config["integer_slope"]["rate_scale"] if job["integer_slope"] else config["rate_scale"]
+    scale = scales.get(job["range"], {}).get(job["loss"], 1)
     settings = {**settings, **{key: [scale * rate for rate in settings[key]] for key in ("delay_rate", "gain_rate")}}
     (low, high), count = settings["D"], config["batch"]
     effect = DelayEffect(job["model"], torch.from_numpy(make_excitation(job["input"])), config["n_samples"])
@@ -143,11 +156,12 @@ def fit_effect(job: dict, config: dict) -> dict:
     g_raw = torch.zeros(count, dtype=DTYPE, requires_grad=True)
     d_raw = torch.full((count,), -1.0, dtype=DTYPE, requires_grad=True)
 
-    def output(chunk: slice) -> torch.Tensor:
-        return effect(D[chunk], 0.99 * torch.sigmoid(g_raw[chunk]), 0.9 * torch.sigmoid(d_raw[chunk]))
+    def output(chunk: slice, shift: int = 0) -> torch.Tensor:
+        delay = D[chunk].detach().round() + shift if job["integer_slope"] else D[chunk]
+        return effect(delay, 0.99 * torch.sigmoid(g_raw[chunk]), 0.9 * torch.sigmoid(d_raw[chunk]))
 
     trace = descend(output, losses, [D], [g_raw, d_raw] if effect.damped else [g_raw], settings, settings["steps"],
-                    lambda: D.clamp_(low, high))
+                    lambda: D.clamp_(low, high), D if job["integer_slope"] else None)
     at_truth = evaluate(lambda chunk: effect(D_true[chunk], g_true[chunk], d_true[chunk]), losses)
     exact = (D.round() == D_true).tolist()
     return {"starts": 1, "exact": exact, "delay_exact": exact, "D": D.tolist(),

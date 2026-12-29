@@ -12,6 +12,7 @@ Forms:
 std     as published (for one: L1 between 10 log10 magnitudes)
 lin     every log term replaced by the magnitude itself, without the spectral convergence
 tilt    lin with both magnitudes weighted by 1 / (omega^2 + omega_c^2)
+logtilt the L1 distance of the log magnitudes with the weight of tilt, for mr only: the weight without removing the log
 """
 
 from math import pi
@@ -29,7 +30,7 @@ RESOLUTIONS = {
 }
 FAMILIES = ("one", *RESOLUTIONS)
 FORMS = ("std", "lin", "tilt")
-STANDARD_LOSSES = tuple(f"{family}-{form}" for family in FAMILIES for form in FORMS)
+STANDARD_LOSSES = tuple(f"{family}-{form}" for family in FAMILIES for form in FORMS) + ("mr-logtilt",)
 FLOOR = {"one": 1e-20, "mr": 1e-8, "ddsp": 1e-20, "smooth": 1e-20}  # of the squared magnitude
 
 
@@ -95,7 +96,7 @@ class StandardLoss:
         if not self.resolutions:
             raise ValueError(f"{name} has none of the FFT sizes {sizes}")
         self.windows = [self._window(size).to(targets.dtype) for _, _, size in self.resolutions]
-        self.weights = [self._weight(n_fft).to(targets.dtype) if self.form == "tilt" else 1.0
+        self.weights = [self._weight(n_fft).to(targets.dtype) if self.form.endswith("tilt") else 1.0
                         for n_fft, _, _ in self.resolutions]
         with torch.no_grad():
             self.targets = [m.repeat_interleave(repeats, 0) for m in self._magnitudes(targets)]
@@ -131,6 +132,8 @@ class StandardLoss:
 
     def _linear(self, magnitude: torch.Tensor, target: torch.Tensor, weight: torch.Tensor | float) -> torch.Tensor:
         axes = tuple(range(1, magnitude.dim()))
+        if self.form == "logtilt":
+            magnitude, target = (magnitude + EPS).log(), (target + EPS).log()
         difference = (magnitude - target) * weight
         if self.family == "one":
             return difference.abs().sum(axes) / (target * weight).sum(axes)
