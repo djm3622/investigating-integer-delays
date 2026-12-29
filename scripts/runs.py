@@ -15,7 +15,7 @@ INPUTS = ("impulse", "noise", "sweep")      # of the effects
 
 
 def run_name(range_name: str, snr_db: float | None = None, offset: float | None = None, centred: bool = False,
-             sizes: list[int] | None = None) -> str:
+             sizes: list[int] | None = None, integer_slope: bool = False) -> str:
     """Folder of the runs of one delay range and one set of options."""
     name = f"{range_name}_clean" if snr_db is None else f"{range_name}_snr{snr_db:g}"
     if offset is not None:
@@ -24,6 +24,8 @@ def run_name(range_name: str, snr_db: float | None = None, offset: float | None 
         name += "_centred"
     if sizes:
         name += "_sizes" + "-".join(str(size) for size in sorted(set(sizes)))
+    if integer_slope:
+        name += "_integer_slope"
     return name
 
 

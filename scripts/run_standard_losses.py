@@ -24,15 +24,20 @@ def make_jobs(config: dict, args: argparse.Namespace) -> list[dict]:
         if any(loss != "one-std" for loss in args.losses):
             raise SystemExit("--offset changes the log of the single spectrum only: add --losses one-std")
         options["offset"] = args.offset
+    batches_of = dict(config["effects"]["batches"])
+    if args.integer_slope:
+        if any(model in STRINGS for model in args.models):
+            raise SystemExit("--integer-slope is for the effects only: add --models with effects")
+        batches_of.update(config["effects"]["integer_slope"]["batches"])
     jobs = []
     for range_name, model, loss in product(args.ranges, args.models, args.losses):
-        run = run_name(range_name, args.snr_db, args.offset, args.centred, args.sizes)
-        inputs, batches = args.inputs, config["effects"]["batches"][loss.split("-")[0]]
+        run = run_name(range_name, args.snr_db, args.offset, args.centred, args.sizes, args.integer_slope)
+        inputs, batches = args.inputs, batches_of[loss.split("-")[0]]
         if model in STRINGS:
             inputs, batches = [None], 1
         for name, batch in product(inputs, range(batches)):
             jobs.append({"model": model, "input": name, "loss": loss, "range": range_name, "batch": batch,
-                         "snr_db": args.snr_db, "options": options,
+                         "snr_db": args.snr_db, "options": options, "integer_slope": args.integer_slope,
                          "run_id": f"{run}/{system_name(model, name)}/{loss}_{batch}"})
     return jobs
 
@@ -61,6 +66,8 @@ def main() -> None:
     parser.add_argument("--centred", action="store_true", help="Centre the frames of the DDSP loss")
     parser.add_argument("--sizes", type=int, nargs="+", help="Keep only these FFT sizes")
     parser.add_argument("--offset", type=float, help="Offset inside the log of one-std, 1e-7 if left out")
+    parser.add_argument("--integer-slope", action="store_true",
+                        help="Run the effects at integer delays, with the slope between the neighbouring integers")
     parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
     config = yaml.safe_load(args.config.read_text())
