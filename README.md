@@ -26,7 +26,8 @@ the letter does not report.
   `log(offset + magnitude)`, `1e-7` by default. `mr-conv` and `mr-log` are the two terms of `mr-std` on their own.
 - `fitting/descent.py`: the descent, `fit_strings` and `fit_effect`.
 - `data/`: `standard_loss_strings.json`, the 32 test strings per excitation and delay range, and `excitations.py`,
-  the inputs of the effects. `tuning_strings` makes the separate strings used to choose the learning rates.
+  the inputs of the effects. `tuning_strings` makes the separate strings used to choose the multiples of the base
+  learning rates (`rate_scale`) and the cutoff of the tilt.
 - `configs/standard_losses.yaml`: delay ranges, learning rates, steps and seeds of the fits, for the reduced and the extended
   ranges.
 - `scripts/`: `run_standard_losses.py` runs the fits, `score_standard_losses.py` prints the table, `figures/` draws

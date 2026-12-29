@@ -4,7 +4,7 @@ Finished batches are skipped, so the script can be stopped and resumed. The grou
 
 strings   Figs. 2 and 3 and the results on the strings
 effects   Table I and the results on the other delay models
-tuning    learning rates and cutoff of the tilt, on separate targets
+tuning    multiples of the base learning rates and cutoff of the tilt, on separate targets
 """
 
 import argparse
