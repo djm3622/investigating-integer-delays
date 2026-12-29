@@ -23,10 +23,10 @@ the letter does not report.
   multi-resolution loss of auraloss `mr`, the DDSP loss `ddsp`, the smooth loss `smooth`), each as published (`std`),
   with linear magnitudes (`lin`), with linear magnitudes and the low-frequency tilt (`tilt`), and with the tilt on
   the log magnitudes alone (`logtilt`), the tilt without removing the log. The log of `one-std` takes an offset,
-  `log(offset + magnitude)`, `1e-7` by default.
+  `log(offset + magnitude)`, `1e-7` by default. `mr-conv` and `mr-log` are the two terms of `mr-std` on their own.
 - `fitting/descent.py`: the descent, `fit_strings` and `fit_effect`.
 - `data/`: `standard_loss_strings.json`, the 32 test strings per excitation and delay range, and `excitations.py`,
-  the inputs of the effects.
+  the inputs of the effects. `tuning_strings` makes the separate strings used to choose the learning rates.
 - `configs/standard_losses.yaml`: delay ranges, learning rates, steps and seeds of the fits, for the reduced and the extended
   ranges.
 - `scripts/`: `run_standard_losses.py` runs the fits, `score_standard_losses.py` prints the table, `figures/` draws
@@ -39,6 +39,21 @@ the letter does not report.
 ```bash
 pip install -r requirements.txt
 ```
+
+## Reproducing the letter
+
+```bash
+python -m scripts.letter.fits --workers 4           # every fit behind the letter; --list prints the commands
+python -m scripts.letter.numbers                    # every rate, gap and interval of the text
+python -m scripts.letter.theory                     # every number that needs no fits
+python -m scripts.figures.slope_shares              # slope directions, Fig. 1(d)
+python -m scripts.letter.figures                    # Figs. 1 to 3 and the rows of Table I, in output/figures/
+```
+
+The fits take several hundred CPU hours, about 20 to 50 minutes for one string batch and more with `--longer 3`,
+so they are best spread over many workers. `--groups strings`, `effects` or `tuning` runs a part of them, with the same
+names for `--parts` of `scripts.letter.numbers`. The figures use LaTeX with the newtx fonts if `latex` is installed.
+The letter calls the comb pluck of the code the flat pluck.
 
 ## Running the fits
 
@@ -68,6 +83,11 @@ Finished files are kept even if the configuration changes, so use a new `--outpu
 With `--integer-slope`, each effect runs at the integer nearest to its learned delay, and the slope in the delay is half
 the difference of the losses one sample above and one below. A fractional ideal delay rings over the whole signal and
 disturbs the ordinary slope; this setup leaves the ringing out. The runs go to `extended_clean_integer_slope`.
+The strings take the option too, with the loop delay at integers and two starts.
+
+`--rate` multiplies the base learning rates in place of the configured multiple, `--longer` multiplies the steps,
+`--period` sets the cutoff of the tilt, and `--tuning` fits separate targets instead of the test targets. Each one adds
+its value to the name of the run folder.
 
 On the extended range, each form of the multi-resolution loss runs on the strings at its best learning rate, chosen on
 separate strings (`rate_scale` in the configuration). Runs saved before this setting was added used one rate for all.

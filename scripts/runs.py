@@ -15,7 +15,8 @@ INPUTS = ("impulse", "noise", "sweep")      # of the effects
 
 
 def run_name(range_name: str, snr_db: float | None = None, offset: float | None = None, centred: bool = False,
-             sizes: list[int] | None = None, integer_slope: bool = False) -> str:
+             sizes: list[int] | None = None, integer_slope: bool = False, rate: float | None = None, longer: int = 1,
+             period: float | None = None, tuning: bool = False) -> str:
     """Folder of the runs of one delay range and one set of options."""
     name = f"{range_name}_clean" if snr_db is None else f"{range_name}_snr{snr_db:g}"
     if offset is not None:
@@ -26,6 +27,14 @@ def run_name(range_name: str, snr_db: float | None = None, offset: float | None 
         name += "_sizes" + "-".join(str(size) for size in sorted(set(sizes)))
     if integer_slope:
         name += "_integer_slope"
+    if longer != 1:
+        name += f"_longer{longer}"
+    if period is not None:
+        name += f"_period{period:g}"
+    if tuning:
+        name += "_tuning"
+    if rate is not None:
+        name += f"_rate{rate:.3g}"
     return name
 
 
@@ -43,6 +52,11 @@ def exact_by_target(folder: Path, loss: str) -> np.ndarray:
     """(targets, starts) of exact fits over every batch; no rows without runs."""
     exact = [np.array(run["exact"], float).reshape(-1, run["starts"]) for run in load_runs(folder, loss)]
     return np.concatenate(exact) if exact else np.empty((0, 1))
+
+
+def paired_gap(first: list[np.ndarray], second: list[np.ndarray], draws: int = 5000) -> tuple[float, float, float]:
+    """Mean over models of the difference of two rates on the same targets, with its 95% interval as in interval()."""
+    return interval([a.mean(1, keepdims=True) - b.mean(1, keepdims=True) for a, b in zip(first, second)], draws)
 
 
 def interval(groups: list[np.ndarray], draws: int = 5000) -> tuple[float, float, float]:
