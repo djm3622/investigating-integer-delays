@@ -124,6 +124,8 @@ def fit_effect(job: dict, config: dict) -> dict:
     """One batch of targets, each from one random start; the delay, the gain and the damping are learned."""
     config = config["effects"]
     settings, (g_low, g_high) = config["ranges"][job["range"]][job["model"]], config["models"][job["model"]]
+    scale = config["rate_scale"].get(job["range"], {}).get(job["loss"], 1)
+    settings = {**settings, **{key: [scale * rate for rate in settings[key]] for key in ("delay_rate", "gain_rate")}}
     (low, high), count = settings["D"], config["batch"]
     effect = DelayEffect(job["model"], torch.from_numpy(make_excitation(job["input"])), config["n_samples"])
     generator = torch.Generator().manual_seed(job["batch"])     # same targets and starts for every loss and input
