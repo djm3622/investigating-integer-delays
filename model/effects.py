@@ -2,7 +2,8 @@
 
 The transfer function is evaluated on a circle slightly off the unit circle, which damps the periodic wrap-around of
 the inverse FFT, and the damping is then undone. Undoing it also amplifies the tail of a fractional delay, so the
-damping is weak and the transform long. Delays are continuous and ideal.
+damping is weak and the transform long. A feedback loop is summed only over the repeats that start in the first half of
+the transform, so that the later ones cannot wrap at any gain. Delays are continuous and ideal.
 """
 
 from math import log, pi
@@ -13,7 +14,7 @@ from model import DTYPE
 
 
 class _DelayOutput(torch.autograd.Function):
-    """Input through 1 / (1 - g G z^-D), or through 1 + g z^-D; the adjoint is written out for speed."""
+    """Input through 1 + q + ... + q^(M-1), q = g G z^-D, or through 1 + g z^-D; the adjoint is written out for speed."""
 
     @staticmethod
     def forward(ctx, effect, D, gain, damping):
@@ -22,9 +23,11 @@ class _DelayOutput(torch.autograd.Function):
         if effect.damped:
             delay = delay * ((1 - d) / (1 - d * effect.z))
         if effect.feedback:
-            response = 1 / (1 - g * delay)
-            output = effect.input * response
-            slope = output * response * delay
+            repeats = torch.ceil(effect.n_fft / 2 / D)[:, None]
+            response, last = 1 / (1 - g * delay), (g * delay) ** (repeats - 1)
+            total = response * (1 - last * g * delay)
+            output = effect.input * total
+            slope = effect.input * delay * response * (total - repeats * last)
         else:
             slope = effect.input * delay
             output = effect.input + g * slope
