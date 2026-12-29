@@ -1,7 +1,9 @@
 # Standard losses: one target and one random start per fit.
 # A learning rate is [first, last] of a cosine schedule. "reduced" and "extended" are the two delay ranges.
-# Rates were chosen on separate targets and starts, one setting per group of models and range, the same for every loss
-# except those listed under rate_scale.
+# One setting per group of models and range, the same for every loss except those listed under rate_scale. For the
+# effects, the rates were chosen on separate targets. For the strings, the rates and steps were chosen with the linear
+# (triangle) and tilted linear (comb) losses on the first 16 test strings, from other starts; the multiples under
+# rate_scale were found on separate strings (data.tuning_strings).
 strings:
   n_samples: 8192             # at 22,025 Hz
   starts: 4                   # per string of data/standard_loss_strings.json
