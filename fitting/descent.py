@@ -15,12 +15,19 @@ TRACE_EVERY = 10     # steps between recorded losses and delays
 K_MAX, A_MAX = 0.9995, 0.99
 STRINGS_PER_CHUNK = 8
 EFFECTS_PER_CHUNK = 4
-STRINGS_DOUBLE = ("one-std", "one-lin", "one-tilt", "ddsp-std")     # losses in double precision, single for the rest
-EFFECTS_DOUBLE = ("one-std", "mr-std", "mr-logtilt", "ddsp-std")
+# losses in double precision, single for the rest
+STRINGS_DOUBLE = ("one-std", "one-lin", "one-tilt", "one-logtilt", "mr-logtilt", "ddsp-std", "ddsp-logtilt")
+EFFECTS_DOUBLE = ("one-std", "one-logtilt", "mr-std", "mr-logtilt", "ddsp-std", "ddsp-logtilt")
 
 
 def cosine(rate: list[float], step: int, last: int) -> float:
     return rate[1] + 0.5 * (rate[0] - rate[1]) * (1 + cos(pi * step / last))
+
+
+def scaled_rates(settings: dict, scales: dict, job: dict) -> dict:
+    """The settings, both learning rates multiplied by the scale of the delay range and loss, 1 if not listed."""
+    scale = scales.get(job["range"], {}).get(job["loss"], 1)
+    return {**settings, **{key: [scale * rate for rate in settings[key]] for key in ("delay_rate", "gain_rate")}}
 
 
 def add_noise(x: torch.Tensor, snr_db: float | None, seed: int) -> torch.Tensor:
@@ -90,7 +97,8 @@ def descend(output, losses: list[tuple[slice, StandardLoss]], delays: list[torch
 def fit_strings(job: dict, config: dict) -> dict:
     """Every string of one excitation from `starts` random starts; L, p, K and a are learned."""
     config, kind = config["strings"], job["model"]
-    settings, starts = config["ranges"][job["range"]], config["starts"]
+    settings = scaled_rates(config["ranges"][job["range"]], config["rate_scale"][kind], job)
+    starts = config["starts"]
     (low, high), p_max, (K_low, K_high) = settings["L"], settings["p_max"], config["gain_range"]
     strings = torch.tensor(load_strings(job["range"], kind), dtype=DTYPE).T
     truth = strings.repeat_interleave(starts, 1)
@@ -137,8 +145,7 @@ def fit_effect(job: dict, config: dict) -> dict:
     config = config["effects"]
     settings, (g_low, g_high) = config["ranges"][job["range"]][job["model"]], config["models"][job["model"]]
     scales = config["integer_slope"]["rate_scale"] if job["integer_slope"] else config["rate_scale"]
-    scale = scales.get(job["range"], {}).get(job["loss"], 1)
-    settings = {**settings, **{key: [scale * rate for rate in settings[key]] for key in ("delay_rate", "gain_rate")}}
+    settings = scaled_rates(settings, scales, job)
     (low, high), count = settings["D"], config["batch"]
     effect = DelayEffect(job["model"], torch.from_numpy(make_excitation(job["input"])), config["n_samples"])
     generator = torch.Generator().manual_seed(job["batch"])     # same targets and starts for every loss and input
